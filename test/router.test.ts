@@ -94,4 +94,32 @@ describe('Router', () => {
 
 		expect(document.body.innerHTML).toContain('404');
 	});
+
+	it('should keep the mounted route when navigating to the current path', () => {
+		let created = 0;
+		const About = component(() => {
+			created++;
+			const div = document.createElement('div');
+			div.textContent = 'About';
+			return div;
+		});
+
+		const routes = [
+			{ path: '/', component: component(() => document.createElement('div')) },
+			{ path: '/about', component: About },
+		];
+
+		const router = Router({ routes });
+		router.mount(document.body, null);
+
+		navigate('/about');
+		vi.runAllTimers();
+		const node = document.body.querySelector('div > div');
+		expect(created).toBe(1);
+
+		navigate('/about');
+		vi.runAllTimers();
+		expect(created).toBe(1);
+		expect(document.body.querySelector('div > div')).toBe(node);
+	});
 });

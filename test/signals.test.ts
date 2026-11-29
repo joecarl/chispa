@@ -33,6 +33,63 @@ describe('Signals', () => {
 			expect(s.get()).toBe(15);
 		});
 
+		it('should not notify when set() receives the value it already holds', async () => {
+			const s = signal(10);
+			const list = signal([1, 2]);
+			const nan = signal(NaN);
+			let runs = 0;
+			effect(() => {
+				s.get();
+				list.get();
+				nan.get();
+				runs++;
+			});
+
+			s.set(10);
+			list.set(list.get());
+			nan.set(NaN);
+			await vi.runAllTimersAsync();
+			expect(runs).toBe(1);
+
+			s.set(11);
+			await vi.runAllTimersAsync();
+			expect(runs).toBe(2);
+		});
+
+		it('should not notify when update() returns the value it already holds', async () => {
+			const s = signal(10);
+			let runs = 0;
+			effect(() => {
+				s.get();
+				runs++;
+			});
+
+			s.update((v) => Math.min(v + 1, 10));
+			await vi.runAllTimersAsync();
+			expect(runs).toBe(1);
+
+			s.update((v) => v + 1);
+			await vi.runAllTimersAsync();
+			expect(runs).toBe(2);
+		});
+
+		it('should notify with notify() after mutating the value in place', async () => {
+			const list = signal([1, 2]);
+			let seen = 0;
+			effect(() => {
+				seen = list.get().length;
+			});
+
+			list.get().push(3);
+			list.set(list.get()); // the same array: not a change
+			await vi.runAllTimersAsync();
+			expect(seen).toBe(2);
+
+			list.notify();
+			await vi.runAllTimersAsync();
+			expect(seen).toBe(3);
+		});
+
 		it('should correctly identify signals', () => {
 			const s = signal(10);
 			expect(isSignal(s)).toBe(true);
@@ -211,6 +268,36 @@ describe('Signals', () => {
 			a.set(-5); // Now negative
 			await vi.runAllTimersAsync();
 			expect(effectCalled).toBe(2);
+		});
+
+		it('should not re-evaluate a computed that creates an object when its signal is set to the same value', async () => {
+			const visible = signal(true);
+			let created = 0;
+			const screen = computed(() => (visible.get() ? { id: ++created } : null));
+			const first = screen.get();
+
+			visible.set(true);
+			await vi.runAllTimersAsync();
+			expect(created).toBe(1);
+			expect(screen.get()).toBe(first);
+
+			visible.set(false);
+			await vi.runAllTimersAsync();
+			expect(screen.get()).toBeNull();
+		});
+
+		it('should compare computed values with Object.is, like set()', async () => {
+			const a = signal(1);
+			const notANumber = computed(() => a.get() * NaN);
+			let effectCalled = 0;
+			effect(() => {
+				notANumber.get();
+				effectCalled++;
+			});
+
+			a.set(2); // NaN again
+			await vi.runAllTimersAsync();
+			expect(effectCalled).toBe(1);
 		});
 	});
 });

@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - Unreleased
+
+### Added
+
+- `signal.notify()`: marks the dependents of a writable signal as pending without changing its value, for a value mutated in place.
+
+### Changed
+
+- `signal.set(value)` and `signal.update(fn)` no longer notify when the new value is the one the signal already holds, compared with `Object.is`.
+- `computed` compares its result with `Object.is` too (it used `!==`), like `set`: a computed that evaluates to `NaN` twice in a row no longer notifies.
+
 ## [1.1.0] - 2026-10-29
 
 ### Added

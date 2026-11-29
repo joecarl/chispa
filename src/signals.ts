@@ -57,13 +57,26 @@ class WritableSignal<T> extends Signal<T> {
 		this.value = initialValue;
 	}
 
+	/**
+	 * Stores `newValue` and marks the dependents as pending. Writing the value the signal
+	 * already holds (compared with `Object.is`, as `computed` does) is not a change, so
+	 * nothing is re-evaluated.
+	 */
 	set(newValue: T) {
+		if (Object.is(newValue, this.value)) return;
 		this.value = newValue;
-		this.contexts.forEach((ctx) => ctx.markDirty());
+		this.notify();
 	}
 
 	update(updater: (value: T) => T) {
-		this.value = updater(this.value);
+		this.set(updater(this.value));
+	}
+
+	/**
+	 * Marks the dependents as pending without changing the value. For a value mutated in
+	 * place (`list.get().push(item); list.notify()`), which `set` would see as unchanged.
+	 */
+	notify() {
 		this.contexts.forEach((ctx) => ctx.markDirty());
 	}
 }
@@ -86,7 +99,7 @@ class ComputedSignal<T> extends Signal<T> {
 
 	recompute() {
 		const newValue = this.computeFn();
-		if (newValue !== this.value) {
+		if (!Object.is(newValue, this.value)) {
 			this.value = newValue;
 			this.contexts.forEach((ctx) => ctx.markDirty());
 		}

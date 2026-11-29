@@ -36,7 +36,8 @@ State in Chispa is managed through signals.
 - **`computed(fn)`**: Creates a read-only signal derived from other signals.
 - **`effect(fn)`**: Runs `fn` and re-runs it whenever any of the signals it reads changes.
 - **`.get()`**: Returns the current value (and registers the dependency when called inside a reactive context).
-- **`.set(value)`** / **`.update(fn)`**: Updates the value of a writable signal.
+- **`.set(value)`** / **`.update(fn)`**: Updates the value of a writable signal. Writing the value it already holds is not a change (see [Equality](#equality)).
+- **`.notify()`**: Marks the dependents of a writable signal as pending without changing its value, for a value mutated in place.
 
 ```typescript
 import { signal, computed, effect } from 'chispa';
@@ -53,6 +54,22 @@ console.log(doubleCount.get()); // 0 — computed signals and effects refresh on
 ```
 
 Propagation to `computed` signals, effects and the DOM is asynchronous and batched; see [Update model](#update-model-asynchronous-batched-refresh).
+
+#### Equality
+
+A write only counts when the value changes. `set` and `update` compare the new value with the current one using `Object.is`, and a `computed` does the same with its result, so nothing is re-evaluated for a value that stayed the same.
+
+Objects and arrays are compared by identity, so a value mutated in place is still the same value. Replace it, or call `notify()` after mutating it:
+
+```typescript
+const list = signal<Item[]>([]);
+
+list.update((v) => [...v, item]); // a new array: notifies
+
+list.get().push(item);
+list.set(list.get()); // the same array: nothing happens
+list.notify(); // notifies without changing the value
+```
 
 #### Dependency tracking
 
@@ -468,7 +485,7 @@ Creates a component. `factoryFn` receives `props` (typically signals) and must r
 
 ### `signal(value)` / `computed(fn)`
 
-Reactivity primitives. Type guards: `isSignal(value)` and `isWritableSignal(signal)`.
+Reactivity primitives. A writable signal has `set`, `update` and `notify`; see [Signals](#1-signals). Type guards: `isSignal(value)` and `isWritableSignal(signal)`.
 
 ### `componentList<T>(itemFactory, keyFn)`
 
