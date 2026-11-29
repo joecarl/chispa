@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { chispaHtmlPlugin, toVirtualId, fromVirtualId } from '../src/html-compiler/vite-plugin';
-import { findAndCompileHtmlFiles, isExcluded } from '../src/html-compiler/generator';
+import { findAndCompileHtmlFiles, isExcluded, removeOrphanTypes } from '../src/html-compiler/generator';
 import { HtmlCompiler } from '../src/html-compiler/html-compiler';
 
 const TEMPLATE = `<div data-cb="box"><span data-cb="label">Hi</span></div>`;
@@ -185,5 +185,75 @@ describe('Vite plugin: exclude option', () => {
 
 		expect(fs.existsSync(generatedDts('src/comp/comp.html'))).toBe(true);
 		expect(fs.existsSync(generatedDts('public/page.html'))).toBe(false);
+	});
+});
+
+describe('Vite plugin: orphan types', () => {
+	it('removes the types whose template no longer exists, and the directories left empty', async () => {
+		const gone = write('src/old/old.html', TEMPLATE);
+		const renamed = write('src/comp/before.html', TEMPLATE);
+		write('src/comp/comp.html', TEMPLATE);
+		await findAndCompileHtmlFiles(root, root);
+
+		fs.rmSync(gone);
+		fs.renameSync(renamed, path.join(root, 'src/comp/after.html'));
+		await findAndCompileHtmlFiles(root, root);
+		removeOrphanTypes(root);
+
+		expect(fs.existsSync(generatedDts('src/old/old.html'))).toBe(false);
+		expect(fs.existsSync(path.dirname(generatedDts('src/old/old.html')))).toBe(false);
+		expect(fs.existsSync(generatedDts('src/comp/before.html'))).toBe(false);
+		expect(fs.existsSync(generatedDts('src/comp/after.html'))).toBe(true);
+		expect(fs.existsSync(generatedDts('src/comp/comp.html'))).toBe(true);
+	});
+
+	it('keeps the types of a template that still exists, even if the scan excludes it', async () => {
+		const plugin = chispaHtmlPlugin({ exclude: ['legacy'] });
+		(plugin.configResolved as any)({ root });
+		const file = write('legacy/page.html', TEMPLATE);
+		// Excluded from the scan, but imported: compiled on demand, which writes its types
+		await (plugin.load as any).call({ addWatchFile: vi.fn() }, toVirtualId(file, root));
+
+		await (plugin.buildStart as any).call({});
+
+		expect(fs.existsSync(generatedDts('legacy/page.html'))).toBe(true);
+	});
+
+	it('leaves alone the files of .chispa/types that are not template types', () => {
+		const other = write('.chispa/types/src/notes.d.ts', 'export {};');
+
+		removeOrphanTypes(root);
+
+		expect(fs.existsSync(other)).toBe(true);
+	});
+
+	it('removes orphan types on buildStart', async () => {
+		const file = write('src/comp/comp.html', TEMPLATE);
+		const plugin = chispaHtmlPlugin();
+		(plugin.configResolved as any)({ root });
+		await (plugin.buildStart as any).call({});
+		expect(fs.existsSync(generatedDts('src/comp/comp.html'))).toBe(true);
+
+		fs.rmSync(file);
+		await (plugin.buildStart as any).call({});
+
+		expect(fs.existsSync(generatedDts('src/comp/comp.html'))).toBe(false);
+	});
+
+	it('removes the types of a template deleted while the server is running', async () => {
+		const file = write('src/comp/comp.html', TEMPLATE);
+		const kept = write('src/comp/kept.html', TEMPLATE);
+		const plugin = chispaHtmlPlugin();
+		(plugin.configResolved as any)({ root });
+		await (plugin.buildStart as any).call({});
+
+		(plugin.watchChange as any).call({}, kept, { event: 'update' });
+		expect(fs.existsSync(generatedDts('src/comp/kept.html'))).toBe(true);
+
+		fs.rmSync(file);
+		(plugin.watchChange as any).call({}, file, { event: 'delete' });
+
+		expect(fs.existsSync(generatedDts('src/comp/comp.html'))).toBe(false);
+		expect(fs.existsSync(generatedDts('src/comp/kept.html'))).toBe(true);
 	});
 });

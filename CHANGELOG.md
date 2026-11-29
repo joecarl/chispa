@@ -13,6 +13,10 @@ All notable changes to this project are documented in this file. The format foll
 - `signal.set(value)` and `signal.update(fn)` no longer notify when the new value is the one the signal already holds, compared with `Object.is`.
 - `computed` compares its result with `Object.is` too (it used `!==`), like `set`: a computed that evaluates to `NaN` twice in a row no longer notifies.
 
+### Fixed
+
+- HTML compiler: the `.d.ts` of a deleted or renamed template is removed from `.chispa/types` by `chispa-cli --compile-html`, when Vite starts and when the file is deleted while the dev server is running. It used to stay there until deleted by hand.
+
 ## [1.1.0] - 2026-10-29
 
 ### Added

@@ -4,6 +4,13 @@ import { HtmlCompiler } from './html-compiler';
 
 const ALWAYS_SKIPPED_DIRS = ['node_modules', '.git', 'dist', '.chispa'];
 
+const TYPES_DIR = '.chispa/types';
+
+/** Where the `.d.ts` of a template goes: `.chispa/types`, mirroring the template path under the root. */
+function typesPath(filePath: string, rootDir: string): string {
+	return path.join(rootDir, TYPES_DIR, path.relative(rootDir, filePath) + '.d.ts');
+}
+
 /**
  * Whether `filePath` is covered by one of the `exclude` entries (paths relative to
  * `rootDir`, directories or files). A directory entry excludes everything below it.
@@ -26,9 +33,7 @@ export class CompiledTemplate {
 
 	/** Writes the `.d.ts` to `.chispa/types`, mirroring the template path under the root. */
 	writeTypes(rootDir: string) {
-		const outDir = path.join(rootDir, '.chispa/types');
-		const relativePath = path.relative(rootDir, this.filePath);
-		const targetPath = path.join(outDir, relativePath + '.d.ts');
+		const targetPath = typesPath(this.filePath, rootDir);
 		const targetDir = path.dirname(targetPath);
 
 		if (!fs.existsSync(targetDir)) {
@@ -51,6 +56,40 @@ export async function generateTypes(filePath: string, content: string, rootDir: 
 		compiled.writeTypes(rootDir);
 	} catch (e) {
 		console.error(`[chispa] Error generating types for ${filePath}`, e);
+	}
+}
+
+/**
+ * Deletes the `.d.ts` of a template (one that was deleted or renamed), together with the
+ * directories of `.chispa/types` it leaves empty. Does nothing if the template has no types.
+ */
+export function removeTypes(filePath: string, rootDir: string) {
+	const targetPath = typesPath(filePath, rootDir);
+	if (!fs.existsSync(targetPath)) return;
+	fs.rmSync(targetPath);
+
+	const outDir = path.join(rootDir, TYPES_DIR);
+	let dir = path.dirname(targetPath);
+	while (dir !== outDir && fs.readdirSync(dir).length === 0) {
+		fs.rmdirSync(dir);
+		dir = path.dirname(dir);
+	}
+}
+
+/**
+ * Deletes from `.chispa/types` the `.d.ts` whose template no longer exists. Only the file
+ * counts: the types of an excluded template that is still there are kept, as it may be
+ * imported (and compiled on demand).
+ */
+export function removeOrphanTypes(rootDir: string) {
+	const outDir = path.join(rootDir, TYPES_DIR);
+	if (!fs.existsSync(outDir)) return;
+	for (const entry of fs.readdirSync(outDir, { recursive: true, encoding: 'utf-8' })) {
+		if (!entry.endsWith('.html.d.ts')) continue;
+		const templatePath = path.join(rootDir, entry.slice(0, -'.d.ts'.length));
+		if (fs.existsSync(templatePath)) continue;
+		console.log('Removing orphan types', path.join(outDir, entry));
+		removeTypes(templatePath, rootDir);
 	}
 }
 

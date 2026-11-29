@@ -1,4 +1,4 @@
-import { compileTemplate, generateTypes, findAndCompileHtmlFiles, isExcluded } from './generator';
+import { compileTemplate, generateTypes, findAndCompileHtmlFiles, isExcluded, removeOrphanTypes, removeTypes } from './generator';
 import { type Plugin, transformWithOxc } from 'vite';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -48,6 +48,14 @@ export function chispaHtmlPlugin(options: ChispaHtmlPluginOptions = {}): Plugin 
 			// Generates the types of every template, imported or not, so the editor has them.
 			// The imported ones get compiled again by `load`: a one-off cost per dev session.
 			await findAndCompileHtmlFiles(rootDir, rootDir, exclude);
+			// ...and drops the types of the templates deleted or renamed since the last run.
+			removeOrphanTypes(rootDir);
+		},
+		watchChange(id, change) {
+			// A template deleted (or renamed) while the server is running takes its types with it.
+			if (change.event === 'delete' && id.endsWith('.html')) {
+				removeTypes(id, rootDir);
+			}
 		},
 		async handleHotUpdate(ctx) {
 			if (!ctx.file.endsWith('.html')) return;
