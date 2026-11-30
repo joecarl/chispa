@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { format } from 'prettier';
-import { collectI18nMarks, I18nCodegen, isContentText } from './html-compiler-i18n';
+import { collectI18nMarks, I18nCodegen, isBlank, isContentText } from './html-compiler-i18n';
 import { camelize } from './naming';
 
 const VOID_ELEMENTS = ['area', 'base', 'br', 'hr', 'img', 'input', 'link', 'meta', 'param', 'keygen', 'source'];
@@ -236,7 +236,8 @@ export class HtmlCompiler {
 		const mustOmit = ['table', 'thead', 'tbody', 'tfoot', 'tr'].includes(parentTag);
 		if (mustOmit || !textNode.textContent) return '';
 
-		if (textNode.textContent.trim() === '') {
+		// A `&nbsp;` is content: only HTML whitespace collapses into a single space
+		if (isBlank(textNode.textContent)) {
 			return `document.createTextNode(' ')`;
 		}
 		return `document.createTextNode(${JSON.stringify(textNode.textContent)})`;

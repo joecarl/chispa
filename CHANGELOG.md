@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. The format foll
 ### Fixed
 
 - HTML compiler: the `.d.ts` of a deleted or renamed template is removed from `.chispa/types` by `chispa-cli --compile-html`, when Vite starts and when the file is deleted while the dev server is running. It used to stay there until deleted by hand.
+- HTML compiler: a `&nbsp;` is kept as written. It was treated as whitespace, so it became a plain space between elements and in the key and text of a `data-i18n` message (keys containing `&nbsp;` change).
 
 ## [1.1.0] - 2026-10-29
 

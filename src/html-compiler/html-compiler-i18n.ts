@@ -19,7 +19,19 @@ export interface I18nMarks {
 	attrs: Map<string, string | null>;
 }
 
-/** A text node with something other than whitespace: the ones `data-i18n-<n>` counts. */
+// The whitespace HTML collapses: space, tab and line breaks. JavaScript's `\s` and `trim()`
+// also match the no-break space, but a `&nbsp;` is content and has to be kept as written.
+const HTML_WHITESPACE = /[ \t\n\f\r]+/g;
+
+/** Whether `text` is empty or HTML whitespace only (a `&nbsp;` counts as content). */
+export function isBlank(text: string): boolean {
+	return text.replace(HTML_WHITESPACE, '') === '';
+}
+
+/**
+ * A text node with something to translate: the ones `data-i18n-<n>` counts. A node with
+ * nothing but `&nbsp;` is not counted (`trim()` drops it), so it never shifts the indices.
+ */
 export function isContentText(node: Node): boolean {
 	return node.nodeType === 3 && (node.textContent || '').trim() !== '';
 }
@@ -91,12 +103,14 @@ export class I18nCodegen {
 	 * The expression of a translated text node. The message is the text with its
 	 * whitespace normalized; the whitespace around it in the template is kept (as a single
 	 * space) so that it does not get glued to its siblings when the translation is trimmed.
+	 * A `&nbsp;` is not whitespace here: it stays in the message.
 	 */
 	textNode(textNode: Node, explicitKey: string | null): string {
 		const raw = textNode.textContent || '';
-		const text = raw.replace(/\s+/g, ' ').trim();
-		const before = /^\s/.test(raw) ? ' ' : '';
-		const after = /\s$/.test(raw) ? ' ' : '';
+		const collapsed = raw.replace(HTML_WHITESPACE, ' ');
+		const text = collapsed.replace(/^ | $/g, '');
+		const before = collapsed.startsWith(' ') ? ' ' : '';
+		const after = collapsed.endsWith(' ') ? ' ' : '';
 		const key = explicitKey ?? text;
 
 		this.helpers.add('i18nText');

@@ -199,6 +199,13 @@ describe('HTML Compiler', () => {
 		expect(ts).toContain('bold:');
 	});
 
+	it('should keep a &nbsp; between elements, which is not whitespace that collapses', async () => {
+		const { ts } = await new HtmlCompiler(`<p><b>10</b>&nbsp;<i>pts</i> <i>x</i></p>`).compile();
+
+		expect(ts).toContain(`document.createTextNode('\u00a0')`);
+		expect(ts).toContain(`document.createTextNode(' ')`);
+	});
+
 	it('preserves newline entities in attribute values (e.g. placeholder with &#10;)', async () => {
 		const htmlContent = `<textarea placeholder="Linea1&#10;Linea2"></textarea>`;
 		const compiler = new HtmlCompiler(htmlContent);
@@ -236,6 +243,19 @@ describe('HTML Compiler: translation markers (data-i18n)', () => {
 		const { ts } = await new HtmlCompiler(`<p data-i18n>\n\tNada mal,\n\tcontinúa\n</p>`).compile();
 
 		expect(ts).toContain(`i18nText('Nada mal, continúa', 'Nada mal, continúa', ' ', ' ')`);
+	});
+
+	it('keeps a &nbsp; in the message, also at its edges, instead of turning it into a space', async () => {
+		const { ts } = await new HtmlCompiler(`<p data-i18n>\n\tPierdes&nbsp;todo&nbsp;\n</p>`).compile();
+
+		expect(ts).toContain(`i18nText('Pierdes\u00a0todo\u00a0', 'Pierdes\u00a0todo\u00a0', ' ', ' ')`);
+	});
+
+	it('does not count a text node with nothing but &nbsp; for data-i18n-<n>', async () => {
+		const { ts } = await new HtmlCompiler(`<p data-i18n-0 data-i18n-1>Hola <b>x</b>&nbsp;<i>y</i> adiós</p>`).compile();
+
+		expect(ts).toContain(`i18nText('adiós', 'adiós', ' ', '')`);
+		expect(ts).toContain(`document.createTextNode('\u00a0')`);
 	});
 
 	it('marks the n-th non-blank text node with data-i18n-<n>, data-i18n being data-i18n-0', async () => {
