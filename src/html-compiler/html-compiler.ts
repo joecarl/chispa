@@ -103,164 +103,169 @@ export class HtmlCompiler {
 		return `<${element.localName}> inside data-cb "${owner}"`;
 	}
 
-	private buildTsForNode(domNode: Node, isComponent = false): string {
+	private buildTsForNode(domNode: Node): string {
+		if (domNode.nodeType === 1) {
+			const element = domNode as Element;
+			return element.getAttribute('data-cb') ? this.buildItem(element) : this.buildElement(element, false);
+		}
+		if (domNode.nodeType === 3) {
+			return this.buildText(domNode as Text);
+		}
+		return '';
+	}
+
+	/**
+	 * Registers a data-cb element as an item of the template, generating its builder, and
+	 * returns the expression that puts the item in its place.
+	 */
+	private buildItem(element: Element): string {
+		const currComp = this.stack[0];
+		const rawCbid = element.getAttribute('data-cb')!;
+		const cbid = camelize(rawCbid);
+		// A repeated name would silently overwrite the previous builder (and render
+		// the last element in every position), so fail at compile time instead.
+		if (cbid === 'fragment') {
+			throw new Error(`data-cb "${rawCbid}" is reserved: "fragment" is the builder of the whole template.`);
+		}
+		if (this.cbids.has(cbid)) {
+			throw new Error(`Duplicate data-cb "${rawCbid}" (builder "${cbid}"): every data-cb in a template must be unique.`);
+		}
+		// An invalid name would only fail later, when the generated code is formatted,
+		// with a syntax error pointing at generated lines.
+		if (!IDENTIFIER.test(cbid)) {
+			throw new Error(
+				`data-cb "${rawCbid}" (builder "${cbid}") is not a valid identifier: use letters, digits, "_" and "-" (which camelizes), starting with a letter or "_".`
+			);
+		}
+		this.cbids.add(cbid);
+		// Pushear a todos los padres
+		for (const comp of this.stack) {
+			if (!this.componentsItems[comp]) {
+				this.componentsItems[comp] = [];
+			}
+			this.componentsItems[comp].push(cbid);
+		}
+
+		this.stack.unshift(cbid);
+		this.components[cbid] = this.buildElement(element, true);
+		this.componentsTags[cbid] = element.localName;
+		this.componentsNamespaces[cbid] = element.namespaceURI;
+		this.stack.shift();
+
+		if (currComp === 'fragment') {
+			return `getItem(template, props, '${cbid}')`;
+		}
+		return `getItem(template, props.nodes, '${cbid}')`;
+	}
+
+	/**
+	 * The expression that creates an element with its attributes and its children. With
+	 * `isComponent` it is the builder of a data-cb item, which also applies its `props`.
+	 */
+	private buildElement(element: Element, isComponent: boolean): string {
+		// Lower case for HTML elements; SVG and MathML keep their case (linearGradient...)
+		const tagName = element.localName;
+		// The parser tracks the namespace itself, including the way back to HTML
+		// inside <foreignObject>, so there is no SVG context to keep here.
+		const namespace = element.namespaceURI;
 		let htmlNodeCode = '';
 
-		if (domNode.nodeType === 1) {
-			// Element
-			const element = domNode as Element;
-			// Lower case for HTML elements; SVG and MathML keep their case (linearGradient...)
-			const tagName = element.localName;
-			// The parser tracks the namespace itself, including the way back to HTML
-			// inside <foreignObject>, so there is no SVG context to keep here.
-			const namespace = element.namespaceURI;
+		// Translation marks (`data-i18n*`) are read and removed before the attributes are emitted
+		const marks = collectI18nMarks(element, this.describe(element, isComponent));
+		const attrs = this.getHtmlNodeAttrs(element, new Set(marks.attrs.keys()));
 
-			let cbid = element.getAttribute('data-cb');
+		if (namespace === null || namespace === HTML_NAMESPACE) {
+			htmlNodeCode += `(() => { const node = document.createElement('${tagName}');\n`;
+		} else {
+			htmlNodeCode += `(() => { const node = document.createElementNS('${namespace}', '${tagName}');\n`;
+		}
 
-			if (cbid) {
-				const currComp = this.stack[0];
-				element.removeAttribute('data-cb');
-				const rawCbid = cbid;
-				cbid = camelize(cbid);
-				// A repeated name would silently overwrite the previous builder (and render
-				// the last element in every position), so fail at compile time instead.
-				if (cbid === 'fragment') {
-					throw new Error(`data-cb "${rawCbid}" is reserved: "fragment" is the builder of the whole template.`);
-				}
-				if (this.cbids.has(cbid)) {
-					throw new Error(`Duplicate data-cb "${rawCbid}" (builder "${cbid}"): every data-cb in a template must be unique.`);
-				}
-				// An invalid name would only fail later, when the generated code is formatted,
-				// with a syntax error pointing at generated lines.
-				if (!IDENTIFIER.test(cbid)) {
-					throw new Error(
-						`data-cb "${rawCbid}" (builder "${cbid}") is not a valid identifier: use letters, digits, "_" and "-" (which camelizes), starting with a letter or "_".`
-					);
-				}
-				this.cbids.add(cbid);
-				// Pushear a todos los padres
-				for (const comp of this.stack) {
-					if (!this.componentsItems[comp]) {
-						this.componentsItems[comp] = [];
-					}
-					this.componentsItems[comp].push(cbid);
-				}
+		if (attrs !== '{}') {
+			htmlNodeCode += `setAttributes(node, ${attrs});\n`;
+		}
+		if (isComponent) {
+			htmlNodeCode += `setProps(node, props);\n`;
+		}
+		htmlNodeCode += this.i18n.attributes(element, marks.attrs, isComponent);
 
-				this.stack.unshift(cbid);
-				this.components[cbid] = this.buildTsForNode(element, true);
-				this.componentsTags[cbid] = tagName;
-				this.componentsNamespaces[cbid] = namespace;
-				this.stack.shift();
-
-				if (currComp === 'fragment') {
-					htmlNodeCode += `getItem(template, props, '${cbid}')`;
-				} else {
-					htmlNodeCode += `getItem(template, props.nodes, '${cbid}')`;
-				}
+		let subTs = '';
+		let textIndex = 0;
+		element.childNodes.forEach((child) => {
+			let chCode: string;
+			if (isContentText(child)) {
+				const mark = marks.texts.get(textIndex);
+				chCode = mark ? this.i18n.textNode(child, mark.key) : this.buildTsForNode(child);
+				textIndex++;
 			} else {
-				// Translation marks (`data-i18n*`) are read and removed before the attributes are emitted
-				const marks = collectI18nMarks(element, this.describe(element, isComponent));
-				const attrs = this.getHtmlNodeAttrs(element, new Set(marks.attrs.keys()));
-
-				if (namespace === null || namespace === HTML_NAMESPACE) {
-					htmlNodeCode += `(() => { const node = document.createElement('${tagName}');\n`;
-				} else {
-					htmlNodeCode += `(() => { const node = document.createElementNS('${namespace}', '${tagName}');\n`;
-				}
-
-				if (attrs !== '{}') {
-					htmlNodeCode += `setAttributes(node, ${attrs});\n`;
-				}
-				if (isComponent) {
-					htmlNodeCode += `setProps(node, props);\n`;
-				}
-				htmlNodeCode += this.i18n.attributes(element, marks.attrs, isComponent);
-
-				let subTs = '';
-				let textIndex = 0;
-				element.childNodes.forEach((child) => {
-					let chCode: string;
-					if (isContentText(child)) {
-						const mark = marks.texts.get(textIndex);
-						chCode = mark ? this.i18n.textNode(child, mark.key) : this.buildTsForNode(child);
-						textIndex++;
-					} else {
-						chCode = this.buildTsForNode(child);
-					}
-					if (chCode) {
-						subTs += `appendChild(node, ${chCode});\n`;
-					}
-				});
-
-				if (!VOID_ELEMENTS.includes(tagName)) {
-					if (isComponent) {
-						htmlNodeCode += `
-                        if (props.inner === null) {
-                            node.innerHTML = '';
-                        } else if (props.inner !== undefined) {
-                            node.innerHTML = '';
-                            appendChild(node, props.inner);
-                        } else {
-                            ${subTs}
-                        }
-                        `;
-					} else {
-						htmlNodeCode += subTs;
-					}
-				}
-
-				if (isComponent) {
-					htmlNodeCode += `if (typeof props._ref === 'function') props._ref(node);\n`;
-				}
-
-				htmlNodeCode += `return node;})()`;
+				chCode = this.buildTsForNode(child);
 			}
-		} else if (domNode.nodeType === 3) {
-			// Text
-			const textNode = domNode as Text;
-			const parent = textNode.parentNode;
-			// At the root the parent is the DocumentFragment, which is not an element
-			const parentTag = parent && parent.nodeType === 1 ? (parent as Element).localName : '';
+			if (chCode) {
+				subTs += `appendChild(node, ${chCode});\n`;
+			}
+		});
 
-			const mustOmit = ['table', 'thead', 'tbody', 'tfoot', 'tr'].includes(parentTag);
-
-			if (!mustOmit && textNode.textContent) {
-				if (textNode.textContent.trim() === '') {
-					if (textNode.textContent.length > 0) {
-						htmlNodeCode += `document.createTextNode(' ')`;
-					}
-				} else {
-					htmlNodeCode = `document.createTextNode(${JSON.stringify(textNode.textContent)})`;
-				}
+		if (!VOID_ELEMENTS.includes(tagName)) {
+			if (isComponent) {
+				htmlNodeCode += `
+                    if (props.inner === null) {
+                        node.innerHTML = '';
+                    } else if (props.inner !== undefined) {
+                        node.innerHTML = '';
+                        appendChild(node, props.inner);
+                    } else {
+                        ${subTs}
+                    }
+                    `;
+			} else {
+				htmlNodeCode += subTs;
 			}
 		}
 
-		return htmlNodeCode.trim();
+		if (isComponent) {
+			htmlNodeCode += `if (typeof props._ref === 'function') props._ref(node);\n`;
+		}
+
+		htmlNodeCode += `return node;})()`;
+		return htmlNodeCode;
+	}
+
+	private buildText(textNode: Text): string {
+		const parent = textNode.parentNode;
+		// At the root the parent is the DocumentFragment, which is not an element
+		const parentTag = parent && parent.nodeType === 1 ? (parent as Element).localName : '';
+
+		const mustOmit = ['table', 'thead', 'tbody', 'tfoot', 'tr'].includes(parentTag);
+		if (mustOmit || !textNode.textContent) return '';
+
+		if (textNode.textContent.trim() === '') {
+			return `document.createTextNode(' ')`;
+		}
+		return `document.createTextNode(${JSON.stringify(textNode.textContent)})`;
 	}
 
 	private static getPropsTypename(cbid: string): string {
 		return 'Cb' + cbid.charAt(0).toUpperCase() + cbid.slice(1) + 'Props';
 	}
 
-	private wrapFnComponent(cbid: string, jsx: string): string {
+	private wrapFnComponent(cbid: string, js: string): string {
 		const typename = HtmlCompiler.getPropsTypename(cbid);
-		return `(props: ${typename}) => { \n return(${jsx}); \n }`;
+		return `(props: ${typename}) => { \n return(${js}); \n }`;
 	}
 
 	private createAllComponents() {
-		let rendererJsx = '(() => { const fragment = document.createDocumentFragment();\n';
+		let rendererJs = '(() => { const fragment = document.createDocumentFragment();\n';
 
 		this.root.childNodes.forEach((child) => {
 			const chCode = this.buildTsForNode(child);
 			if (chCode) {
-				rendererJsx += `appendChild(fragment, ${chCode});\n`;
+				rendererJs += `appendChild(fragment, ${chCode});\n`;
 			}
 		});
 
-		rendererJsx += 'return fragment;\n';
-		rendererJsx += '})()';
+		rendererJs += 'return fragment;\n';
+		rendererJs += '})()';
 
-		this.components['fragment'] = rendererJsx;
+		this.components['fragment'] = rendererJs;
 	}
 
 	/**
@@ -298,9 +303,9 @@ export class HtmlCompiler {
 		let componentsClasses = '';
 		let typedefs = '';
 
-		for (const [cbid, compJsx] of Object.entries(this.components)) {
+		for (const [cbid, compJs] of Object.entries(this.components)) {
 			typedefs += this.getTypedef(cbid) + '\n';
-			componentsClasses += `${cbid}: ${this.wrapFnComponent(cbid, compJsx)},\n`;
+			componentsClasses += `${cbid}: ${this.wrapFnComponent(cbid, compJs)},\n`;
 		}
 
 		// The translation helpers are imported only by the templates that use them
