@@ -1,4 +1,4 @@
-import type { ChispaReactive } from './builder';
+import { appendChild, type ChispaContentReactive, type ChispaReactive } from './builder';
 import { ChispaDebugConfig } from './config';
 import { globalContext } from './context';
 import { computed, isSignal, signal, type Signal } from './signals';
@@ -33,6 +33,7 @@ function initialLang(): string {
 const catalogs = new Map<string, Map<string, string>>();
 const catalogsVersion = /* @__PURE__ */ signal(0);
 const warnedMissing = new Set<string>();
+const warnedMismatch = new Set<string>();
 
 function flatten(messages: TranslationCatalog, prefix: string, into: Map<string, string>) {
 	for (const key of Object.keys(messages)) {
@@ -65,6 +66,7 @@ export function registerTranslations(locale: string, messages: TranslationCatalo
 export function resetTranslations(): void {
 	catalogs.clear();
 	warnedMissing.clear();
+	warnedMismatch.clear();
 	catalogsVersion.update((v) => v + 1);
 }
 
@@ -81,7 +83,8 @@ function lookup(key: string, fallback: string): string {
 		const id = locale + '\0' + key;
 		if (!warnedMissing.has(id)) {
 			warnedMissing.add(id);
-			console.warn(`[chispa] No translation for '${key}' in language '${locale}', so the source text is shown instead.`);
+			const source = fallback !== key ? `: "${fallback}"` : '';
+			console.warn(`[chispa] No translation for '${key}' in language '${locale}', so the source text is shown instead${source}.`);
 		}
 	}
 	return fallback;
@@ -143,4 +146,109 @@ export function i18nAttr(node: Element, name: string, key: string, text: string 
 	globalContext.addReactivity(() => {
 		node.setAttribute(name, lookup(key, text));
 	});
+}
+
+// A piece of a message: text, or the number of a child element (`<0/>`)
+type MessagePart = string | number;
+
+/** The pieces of a message: its text split by the `<n/>` marks of the child elements. */
+function parseMessage(message: string): MessagePart[] {
+	return message
+		.split(/<(\d+)\/>/)
+		.map((piece, i) => (i % 2 === 1 ? Number(piece) : piece))
+		.filter((piece) => piece !== '');
+}
+
+/**
+ * The pieces to show for `translation`, or `null` if it does not fit a source with
+ * `childCount` children. A translation with marks has to name every child once; one
+ * without marks replaces the only text with letters of the source, leaving the children
+ * where they are.
+ */
+function fitMessage(translation: string, source: MessagePart[], childCount: number): MessagePart[] | null {
+	const parts = parseMessage(translation);
+	const children = parts.filter((part) => typeof part === 'number');
+
+	if (children.length === 0) {
+		const withLetters = source.filter((part) => typeof part === 'string' && /\p{L}/u.test(part));
+		if (withLetters.length !== 1) return null;
+		const text = withLetters[0] as string;
+		const replaced = (text.startsWith(' ') ? ' ' : '') + translation + (text.endsWith(' ') ? ' ' : '');
+		return source.map((part) => (part === text ? replaced : part));
+	}
+
+	const named = new Set(children);
+	if (children.length !== childCount || named.size !== childCount || children.some((index) => index >= childCount)) return null;
+	return parts;
+}
+
+/**
+ * @internal Used by compiler-generated template code (`data-i18n="<key>"` on an element
+ * with child elements). Not part of the stable public API: ships in lockstep with the HTML
+ * compiler and may change in minor versions. Fills `node` with `source` translated, a
+ * message in which `children` are numbered (`Pulsa <0/> para <1/>.`), keeping the
+ * whitespace that surrounded it in the template.
+ */
+export function i18nMessage(node: Element, key: string, source: string, children: ChispaContentReactive[], before = '', after = ''): void {
+	const sourceParts = parseMessage(source);
+
+	// Every child is appended once, between two empty text nodes, and moved as a block when
+	// the language changes, so its bindings and its reactive content keep working
+	const blocks = children.map((child) => {
+		const start = document.createTextNode('');
+		node.appendChild(start);
+		appendChild(node, child);
+		const end = document.createTextNode('');
+		node.appendChild(end);
+		return { start, end };
+	});
+
+	let texts: Text[] = [];
+	const addText = (data: string) => {
+		if (!data) return;
+		const text = document.createTextNode(data);
+		texts.push(text);
+		node.appendChild(text);
+	};
+
+	globalContext.addReactivity(() => {
+		const translation = lookup(key, source);
+		let parts = translation === source ? sourceParts : fitMessage(translation, sourceParts, blocks.length);
+		if (!parts) {
+			warnMismatch(key, source, translation);
+			parts = sourceParts;
+		}
+
+		texts.forEach((text) => text.remove());
+		texts = [];
+		addText(before);
+		for (const part of parts) {
+			if (typeof part === 'string') {
+				addText(part);
+			} else {
+				moveToEnd(node, blocks[part].start, blocks[part].end);
+			}
+		}
+		addText(after);
+	});
+}
+
+/** Moves the nodes from `start` to `end` (both included) to the end of `parent`. */
+function moveToEnd(parent: Node, start: Node, end: Node) {
+	const block: Node[] = [start];
+	while (block[block.length - 1] !== end) block.push(block[block.length - 1].nextSibling!);
+	block.forEach((blockNode) => parent.appendChild(blockNode));
+}
+
+function warnMismatch(key: string, source: string, translation: string) {
+	if (!ChispaDebugConfig.enableMissingTranslationWarnings) return;
+	const locale = lang.get();
+	const id = locale + '\0' + key;
+	if (warnedMismatch.has(id)) return;
+	warnedMismatch.add(id);
+	console.warn(
+		`[chispa] The translation of '${key}' in language '${locale}' does not fit its source text, so the source text is shown instead. ` +
+			`Source: "${source}". Translation: "${translation}". Name each numbered element once (<0/>, <1/>…), ` +
+			`or translate without marks when the source has a single text.`
+	);
 }

@@ -321,6 +321,41 @@ describe('HTML Compiler: translation markers (data-i18n)', () => {
 		await expect(new HtmlCompiler(`<p data-i18n data-i18n-0>Hola</p>`).compile()).rejects.toThrow('same text node');
 	});
 
+	it('compiles data-i18n with a key on an element with child elements into a message that numbers them', async () => {
+		const html = `<li data-i18n="rules.trio">\n\tUn <strong class="x" data-i18n>trío</strong> vale <span data-cb="points">0</span>\n\tpuntos <i class="icon"></i>\n</li>`;
+		const { ts } = await new HtmlCompiler(html).compile();
+
+		expect(ts).toContain(`'rules.trio',`);
+		expect(ts).toContain(`'Un <0/> vale <1/> puntos <2/>',`);
+		expect(ts).toMatch(
+			/i18nMessage\(\s*node,[\s\S]*\[\s*\(\(\) => \{\s*const node = document\.createElement\('strong'\)[\s\S]*getItem\(template, props, 'points'\)[\s\S]*createElement\('i'\)[\s\S]*\],\s*' ',\s*' ',?\s*\)/
+		);
+		// A child translates its own content, as anywhere else
+		expect(ts).toContain(`i18nText('trío')`);
+		expect(ts).toContain(`import { appendChild, getItem, i18nMessage, i18nText, setAttributes, setProps } from 'chispa'`);
+	});
+
+	it('keeps compiling data-i18n with a key on an element without child elements into a translated text', async () => {
+		const { ts } = await new HtmlCompiler(`<h1 data-i18n="home.title">Inicio</h1>`).compile();
+
+		expect(ts).toContain(`i18nText('home.title', 'Inicio')`);
+		expect(ts).not.toContain('i18nMessage');
+	});
+
+	it('rejects a message without text of its own, or with text that looks like the mark of a child', async () => {
+		await expect(new HtmlCompiler(`<p data-i18n="k"><i></i></p>`).compile()).rejects.toThrow('has no text to translate');
+		await expect(new HtmlCompiler(`<p data-i18n="k"><b>Hola</b></p>`).compile()).rejects.toThrow('has no text to translate');
+		await expect(new HtmlCompiler(`<p data-i18n="k">Pon <0/> aquí <b>x</b></p>`).compile()).rejects.toThrow('looks like the mark of a child element');
+	});
+
+	it('keeps data-i18n="<key>" as an alias of data-i18n-0 next to data-i18n-<n>, as before messages', async () => {
+		const { ts } = await new HtmlCompiler(`<p data-i18n="p.hello" data-i18n-1="p.bye">Hola <b>mundo</b> adiós</p>`).compile();
+
+		expect(ts).toContain(`i18nText('p.hello', 'Hola', '', ' ')`);
+		expect(ts).toContain(`i18nText('p.bye', 'adiós', ' ', '')`);
+		expect(ts).not.toContain('i18nMessage');
+	});
+
 	it('locates the error in the data-cb that contains the element', async () => {
 		await expect(new HtmlCompiler(`<div data-cb="card"><input data-i18n /></div>`).compile()).rejects.toThrow('<input> inside data-cb "card"');
 		await expect(new HtmlCompiler(`<input data-cb="search" data-i18n />`).compile()).rejects.toThrow('<input data-cb="search">');

@@ -272,6 +272,133 @@ describe('i18n', () => {
 			expect(fixed.textContent).toBe('Fixed');
 		});
 
+		it('translates the content of data-i18n="<key>" as one message, moving the child elements as the translation says', async () => {
+			const tpl = await loadTemplate(
+				`<p data-i18n="rules.trio">Un <b data-i18n>trío</b> vale <span data-cb="points">0</span> puntos <i class="icon"></i></p>`
+			);
+			registerTranslations('en', { rules: { trio: '<2/> A <0/> is worth <1/> points' }, trío: 'triple' });
+			const points = signal(100);
+			const App = component(() => tpl.fragment({ points: { inner: points } }));
+			const root = mountPoint();
+			mountRoot(App(), root);
+			const p = root.querySelector('p')!;
+			const span = p.querySelector('span')!;
+
+			expect(p.innerHTML).toBe('Un <b>trío</b> vale <span>100</span> puntos <i class="icon"></i>');
+
+			lang.set('en');
+			await tick();
+			expect(p.innerHTML).toBe('<i class="icon"></i> A <b>triple</b> is worth <span>100</span> points');
+
+			// The children are moved, not rebuilt: their bindings keep working
+			expect(p.querySelector('span')).toBe(span);
+			points.set(200);
+			await tick();
+			expect(span.textContent).toBe('200');
+
+			lang.set('es');
+			await tick();
+			expect(p.innerHTML).toBe('Un <b>trío</b> vale <span>200</span> puntos <i class="icon"></i>');
+		});
+
+		it('keeps the reactive content of a child in its place when the message moves it', async () => {
+			const tpl = await loadTemplate(`<p data-i18n="score">Tienes <span data-cb="points"></span> puntos</p>`);
+			registerTranslations('en', { score: '<0/> points left' });
+			const visible = signal(true);
+			const App = component(() => tpl.fragment({ points: () => (visible.get() ? '7' : null) }));
+			const root = mountPoint();
+			mountRoot(App(), root);
+			const p = root.querySelector('p')!;
+
+			lang.set('en');
+			await tick();
+			expect(p.textContent).toBe('7 points left');
+
+			visible.set(false);
+			await tick();
+			expect(p.textContent).toBe(' points left');
+
+			visible.set(true);
+			await tick();
+			expect(p.textContent).toBe('7 points left');
+		});
+
+		it('uses a translation without marks for the only text with letters, leaving the child elements in place', async () => {
+			const tpl = await loadTemplate(`<button data-i18n="actions.save"><i class="icon"></i> Guardar</button>`);
+			registerTranslations('en', { actions: { save: 'Save' } });
+			const root = mountPoint();
+			mountRoot(component(() => tpl.fragment({}))(), root);
+			const button = root.querySelector('button')!;
+
+			expect(button.innerHTML).toBe('<i class="icon"></i> Guardar');
+			lang.set('en');
+			await tick();
+			expect(button.innerHTML).toBe('<i class="icon"></i> Save');
+		});
+
+		it('shows the source and warns once when a translation does not fit the message', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			ChispaDebugConfig.enableMissingTranslationWarnings = true;
+			const tpl = await loadTemplate(`
+				<p data-i18n="missing">Un <b>trío</b> vale <i></i></p>
+				<p data-i18n="plain">Un <b>trío</b> vale <i></i></p>
+				<p data-i18n="out-of-range">Un <b>trío</b> vale <i></i></p>
+				<p data-i18n="repeated">Un <b>trío</b> vale <i></i></p>
+				<p data-i18n="not-a-mark">Un <b>trío</b> vale <i></i></p>
+			`);
+			registerTranslations('en', {
+				missing: 'A <0/> is worth',
+				plain: 'A triple is worth',
+				'out-of-range': 'A <0/> is worth <2/>',
+				repeated: 'A <0/> is worth <0/>',
+				'not-a-mark': 'A <0>triple</0> is worth <1/>',
+			});
+			const root = mountPoint();
+			mountRoot(component(() => tpl.fragment({}))(), root);
+			const sources = Array.from(root.querySelectorAll('p'), (p) => p.innerHTML);
+
+			lang.set('en');
+			await tick();
+			expect(Array.from(root.querySelectorAll('p'), (p) => p.innerHTML)).toEqual(sources);
+			// (Apps mounted by earlier tests are still alive and warn about their own keys)
+			const mismatches = () => warn.mock.calls.map((call) => call[0] as string).filter((message) => message.includes('does not fit'));
+			expect(mismatches().map((message) => message.match(/'([\w-]+)'/)![1])).toEqual(['missing', 'plain', 'out-of-range', 'repeated', 'not-a-mark']);
+			expect(mismatches()[0]).toContain(`The translation of 'missing' in language 'en' does not fit its source text`);
+			expect(mismatches()[0]).toContain(`Source: "Un <0/> vale <1/>"`);
+
+			lang.set('es');
+			await tick();
+			lang.set('en');
+			await tick();
+			expect(mismatches()).toHaveLength(5);
+		});
+
+		it('shows the numbered source in the warning of a missing message', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			ChispaDebugConfig.enableMissingTranslationWarnings = true;
+			const tpl = await loadTemplate(`<p data-i18n="rules.trio">Un <b>trío</b> vale <i></i></p>`);
+			registerTranslations('en', {});
+			lang.set('en');
+			mountRoot(component(() => tpl.fragment({}))(), mountPoint());
+
+			expect(warn.mock.calls.map((call) => call[0])).toContainEqual(
+				expect.stringContaining(`No translation for 'rules.trio' in language 'en', so the source text is shown instead: "Un <0/> vale <1/>".`)
+			);
+		});
+
+		it('disposes the message reactivity with the component', async () => {
+			const tpl = await loadTemplate(`<p data-i18n="rules.trio">Un <b>trío</b> vale <i></i></p>`);
+			registerTranslations('en', { rules: { trio: 'A <0/> is worth <1/>' } });
+			const root = mountPoint();
+			const app = mountRoot(component(() => tpl.fragment({}))(), root);
+			const p = root.querySelector('p')!;
+
+			app.unmount();
+			lang.set('en');
+			await tick();
+			expect(p.innerHTML).toBe('Un <b>trío</b> vale <i></i>');
+		});
+
 		it('disposes the translation reactivities with the component', async () => {
 			const tpl = await loadTemplate(`<h1 data-i18n>Inicio</h1>`);
 			registerTranslations('en', { Inicio: 'Home' });

@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 - `signal.notify()`: marks the dependents of a writable signal as pending without changing its value, for a value mutated in place.
 - `ChispaDebugConfig.enableDataCbAttributes`, enabled by `enableDebugging()`: keeps the `data-cb` attribute of the template on the rendered elements, so that tests and screenshots can select by it.
+- Translation messages: `data-i18n="<key>"` alone on an element with child elements translates its whole content as one message in which the children are numbered (`Pulsa <0/> para <1/>.`), so a translation can reorder the sentence around them. A translation without marks still replaces the only text, so existing catalogs keep working. `i18nMessage` is the internal export the generated code uses. See "Messages" in `DOCUMENTATION.md`.
 
 ### Changed
 

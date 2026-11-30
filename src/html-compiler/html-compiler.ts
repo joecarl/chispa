@@ -188,20 +188,26 @@ export class HtmlCompiler {
 		htmlNodeCode += this.i18n.attributes(element, marks.attrs, isComponent);
 
 		let subTs = '';
-		let textIndex = 0;
-		element.childNodes.forEach((child) => {
-			let chCode: string;
-			if (isContentText(child)) {
-				const mark = marks.texts.get(textIndex);
-				chCode = mark ? this.i18n.textNode(child, mark.key) : this.buildTsForNode(child);
-				textIndex++;
-			} else {
-				chCode = this.buildTsForNode(child);
-			}
-			if (chCode) {
-				subTs += `appendChild(node, ${chCode});\n`;
-			}
-		});
+		if (marks.message !== null) {
+			// The content is one message: the runtime places the children and the translated text
+			const children = Array.from(element.children, (child) => this.buildTsForNode(child));
+			subTs = this.i18n.message(element, marks.message, children);
+		} else {
+			let textIndex = 0;
+			element.childNodes.forEach((child) => {
+				let chCode: string;
+				if (isContentText(child)) {
+					const mark = marks.texts.get(textIndex);
+					chCode = mark ? this.i18n.textNode(child, mark.key) : this.buildTsForNode(child);
+					textIndex++;
+				} else {
+					chCode = this.buildTsForNode(child);
+				}
+				if (chCode) {
+					subTs += `appendChild(node, ${chCode});\n`;
+				}
+			});
+		}
 
 		if (!VOID_ELEMENTS.includes(tagName)) {
 			if (isComponent) {

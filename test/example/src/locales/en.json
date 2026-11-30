@@ -13,5 +13,9 @@
 	"No te esfuerces más, puedo oler la asíntota.": "Don't push it, I can smell the asymptote.",
 	"Demo formulario": "Form demo",
 	"Escribe tu nombre...": "Type your name...",
-	"Nombre Aleatorio": "Random name"
+	"Nombre Aleatorio": "Random name",
+	"la señal": "the signal",
+	"home": {
+		"hint": "Change <1/> with <0/>."
+	}
 }

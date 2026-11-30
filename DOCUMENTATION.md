@@ -410,12 +410,12 @@ Templates are written in the source language and marked where they need translat
 
 ### Marking templates
 
-| Marker                                      | Translates                                                   | Key                                                        |
-| ------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
-| `data-i18n`                                 | the first non-blank text node of the element (`data-i18n-0`) | the text, with its whitespace normalized                   |
-| `data-i18n="home.title"`                    | the same                                                     | `home.title`; the text is shown until a translation exists |
-| `data-i18n-1`, `data-i18n-2`…               | the n-th non-blank text node, counting from 0                | as above                                                   |
-| `data-i18n-placeholder`, `data-i18n-title`… | that attribute                                               | its value, or the value of the marker                      |
+| Marker                                      | Translates                                                                 | Key                                                        |
+| ------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `data-i18n`                                 | the first non-blank text node of the element (`data-i18n-0`)               | the text, with its whitespace normalized                   |
+| `data-i18n="home.title"`                    | the same; with child elements, the whole content as a [message](#messages) | `home.title`; the text is shown until a translation exists |
+| `data-i18n-1`, `data-i18n-2`…               | the n-th non-blank text node, counting from 0                              | as above                                                   |
+| `data-i18n-placeholder`, `data-i18n-title`… | that attribute                                                             | its value, or the value of the marker                      |
 
 ```html
 <h1 data-i18n>Inicio</h1>
@@ -427,7 +427,31 @@ Templates are written in the source language and marked where they need translat
 - A mark translates a text node, not the content of the element: child elements are left alone, and the whitespace around the text is kept so that `Hola` and `<b>mundo</b>` never get glued together. A missing translation shows the source text.
 - On a `data-cb` element `inner` replaces the translated content as usual, and a translated attribute is skipped when TypeScript binds the same property: an explicit binding always wins.
 - Compile errors: a text mark on an element without text (use `data-i18n-<attribute>`), an index beyond the text nodes, a mark for an attribute the element does not have, and text with letters left unmarked next to translated text (`<p data-i18n>Hola <b>mundo</b> adiós</p>`: add `data-i18n-1` or wrap it in its own element).
-- Text nodes are translated one by one, so a sentence that has to be reordered around a child element is better built from TypeScript with `t()`.
+- Text nodes are translated one by one. A sentence that has to be reordered around its child elements is translated as a message instead.
+
+#### Messages
+
+With a key, on an element with child elements and without `data-i18n-<n>` next to it, `data-i18n` translates the whole content of the element as one message in which the child elements are numbered in order, `<0/>`, `<1/>`…, so that a translation can reorder the sentence around them. The children themselves are kept as they are: a word inside the sentence is translated with its own marker.
+
+```html
+<li data-i18n="rules.trio">Un <b data-i18n>trío</b> vale <span data-cb="points">0</span> puntos <i class="icon-dice"></i></li>
+```
+
+The source of that message is `Un <0/> vale <1/> puntos <2/>`, and a translation can take one of two forms:
+
+```typescript
+registerTranslations('en', {
+	// With marks: the content is rebuilt from the translation, every child named once
+	rules: { trio: '<2/> A <0/> is worth <1/> points' },
+	trío: 'triple', // the <b> translates its own text
+	// Without marks: replaces the only text with letters, the children stay where they are
+	actions: { save: 'Save' }, // `<i class="icon-save"></i> Save`
+});
+```
+
+- With marks, the children are moved, not rebuilt: their bindings, events and reactive content keep working.
+- Without marks, the translation replaces the only text with letters of the source, so a catalog written before messages existed keeps working. It does not fit a source with several texts.
+- A translation that does not fit (a child missing, repeated or out of range, or a translation without marks for a source with several texts) shows the source and, with `enableMissingTranslationWarnings`, is reported once together with the numbered source. The warning of a missing translation also shows it, so that the numbers can be read from the console.
 
 ### Catalogs and TypeScript
 
@@ -550,4 +574,4 @@ ChispaConfig.maxScheduleIterations = 200;
 
 ### Internal exports
 
-`getItem`, `getValidProps`, `setAttributes`, `setProps`, `i18nText` and `i18nAttr` are exported because the code generated by the HTML compiler imports them. They are **not** part of the stable public API: they ship in lockstep with the compiler and may change in minor versions. Build on `component`, `mountRoot`, `appendChild`, the template builders and the primitives above instead.
+`getItem`, `getValidProps`, `setAttributes`, `setProps`, `i18nText`, `i18nAttr` and `i18nMessage` are exported because the code generated by the HTML compiler imports them. They are **not** part of the stable public API: they ship in lockstep with the compiler and may change in minor versions. Build on `component`, `mountRoot`, `appendChild`, the template builders and the primitives above instead.
