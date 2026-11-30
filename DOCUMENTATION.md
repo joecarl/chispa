@@ -161,8 +161,18 @@ You can bind signals or static values to the properties of DOM elements.
 
 - **`inner`**: Controls the content (text or children).
 - **`style`**: Object with CSS styles.
-- **`classes`**: Object for conditional classes `{ 'active': isActiveSignal }`.
+- **`classes`**: Switches classes on and off: `{ active: isActiveSignal }`. Use it when the class names are fixed.
+- **`addClass`**: Adds one or more classes (`'a b'` or `['a', 'b']`), optionally reactive; when the value changes, the classes it added before are removed. Use it when the name of the class varies (`() => 'size-' + size.get()`).
 - **Events**: `onclick`, `oninput`, etc.
+
+Both keep the classes of the `class` attribute in the template. Do not put the same class in both, as each would undo the other.
+
+```typescript
+tpl.card({
+	addClass: () => 'card-' + size.get(), // card-small, card-large…: the name varies
+	classes: { selected: isSelected }, // a fixed name, switched on and off
+});
+```
 
 ```typescript
 import { component, computed, signal } from 'chispa';

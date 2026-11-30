@@ -17,7 +17,9 @@ type AllowSignals<T> = { [K in keyof T]: ChispaReactive<T[K]> };
 
 type ChispaNodeBuilderBaseProps<T> = AllowSignals<Omit<T, 'style' | 'dataset' | EventPropKeys<T>>> & Pick<T, EventPropKeys<T>>;
 interface INodeBuilderSpecialProps {
+	/** Classes whose name varies (`() => 'size-' + size.get()`); a change removes the ones added before. */
 	addClass?: ChispaReactive<string | string[]>;
+	/** Classes with a fixed name, switched on and off: `{ active: isActive }`. */
 	classes?: ChispaClasses;
 	style?: ChispaCSSPropertiesStrings;
 	dataset?: Record<string, ChispaReactive<string>>;
