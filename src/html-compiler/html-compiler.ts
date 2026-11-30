@@ -76,7 +76,6 @@ export class HtmlCompiler {
 			const attrName = attr.name;
 			let attrValue = attr.value;
 
-			if (attrName === 'data-cb') return;
 			if (attrName === 'class') return;
 			if (skip.has(attrName)) return;
 

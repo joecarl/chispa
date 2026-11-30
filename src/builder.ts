@@ -105,6 +105,8 @@ export function getItem<T>(template: T, items: any, itemName: keyof T) {
  */
 export function setAttributes(node: Element, attributes: Record<string, string>) {
 	for (const attr in attributes) {
+		// `data-cb` is a compile-time marker: it only reaches the DOM for tests and screenshots
+		if (attr === 'data-cb' && !ChispaDebugConfig.enableDataCbAttributes) continue;
 		const attrValue = attributes[attr];
 		if (attrValue === undefined || attrValue === null) {
 			node.removeAttribute(attr);

@@ -170,6 +170,15 @@ describe('HTML Compiler', () => {
 		expect(ts).toMatch(/document\.createElement\('div'\);\s*appendChild/);
 	});
 
+	it('should keep data-cb, as written, among the attributes of its element, for the runtime to set it when debugging', async () => {
+		const compiler = new HtmlCompiler(`<button data-cb="save-btn" class="btn"><i data-cb="icon"></i></button><p>text</p>`);
+		const { ts } = await compiler.compile();
+
+		expect(ts).toContain(`setAttributes(node, { class: 'btn', 'data-cb': 'save-btn' })`);
+		expect(ts).toContain(`setAttributes(node, { 'data-cb': 'icon' })`);
+		expect(ts.match(/data-cb/g)).toHaveLength(2);
+	});
+
 	it('should parse every template in its own fragment, even though the JSDOM window is shared', async () => {
 		const a = new HtmlCompiler(`<div data-cb="one"></div>`);
 		const b = new HtmlCompiler(`<div data-cb="two"></div>`);

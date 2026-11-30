@@ -134,6 +134,8 @@ The compiler generates a `tpl` object where every `data-cb` becomes a builder fu
 - `data-cb="my-text"` -> `tpl.myText(...)`
 - `data-cb="my-button"` -> `tpl.myButton(...)`
 
+The attribute itself is not rendered, unless you ask for it to select elements in tests (see [Selecting by `data-cb`](#selecting-by-data-cb)).
+
 ### The `tpl.fragment` builder
 
 Every compiled HTML file includes a special builder called `fragment`. It represents **the whole content** of the HTML file.
@@ -465,7 +467,7 @@ import { enableDebugging } from 'chispa';
 if (import.meta.env.DEV) enableDebugging();
 ```
 
-`enableDebugging()` enables the warnings that are reliable in any application: `enableMissingBindingWarnings`, `enableInertReactivityWarnings` and `enableMissingTranslationWarnings`. The noisier diagnostics stay off unless you pass them explicitly, e.g. `enableDebugging({ enableMountLogging: true })`. In particular `enableReactivityWarnings` reports every reactivity created outside a component, which by design includes the effects that services obtained with `inject` set up in their constructors.
+`enableDebugging()` enables the warnings that are reliable in any application (`enableMissingBindingWarnings`, `enableInertReactivityWarnings` and `enableMissingTranslationWarnings`) and keeps the `data-cb` attributes in the DOM (`enableDataCbAttributes`). The noisier diagnostics stay off unless you pass them explicitly, e.g. `enableDebugging({ enableMountLogging: true })`. In particular `enableReactivityWarnings` reports every reactivity created outside a component, which by design includes the effects that services obtained with `inject` set up in their constructors.
 
 For finer control, `ChispaDebugConfig` is a mutable object that can be changed at any time:
 
@@ -476,6 +478,11 @@ For finer control, `ChispaDebugConfig` is a mutable object that can be changed a
 | `enableReactivityWarnings`         | `false` | Warns when a reactivity (`computed`, `effect`, binding) is created outside of any component or reactive scope; useful to find subscriptions that will never be released.                                                  |
 | `enableMountLogging`               | `false` | Logs every component mount and unmount to the console, together with the component instance (nodes, key, props), to follow the lifecycle of a tree.                                                                       |
 | `enableMissingTranslationWarnings` | `false` | Warns once per key and language when the catalog of the current language has no (non-empty) value for a key, so the source text is shown instead. Enabled by `enableDebugging()`. See [Translations](#translations-i18n). |
+| `enableDataCbAttributes`           | `false` | Keeps the `data-cb` attribute of the template on the rendered elements. Enabled by `enableDebugging()`. See [Selecting by `data-cb`](#selecting-by-data-cb).                                                              |
+
+### Selecting by `data-cb`
+
+`data-cb` is a compile-time marker, so by default it does not reach the DOM. With `enableDataCbAttributes` every element built from a `data-cb` keeps the attribute exactly as written in the template, which gives tests and screenshot scripts a selector that does not depend on classes or texts.
 
 ## API Reference
 

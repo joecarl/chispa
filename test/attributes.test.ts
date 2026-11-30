@@ -1,9 +1,10 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { HtmlCompiler } from '../src/html-compiler/html-compiler';
 import { setAttributes } from '../src/builder';
+import { ChispaDebugConfig } from '../src/config';
 
 describe('Attribute Handling', () => {
 	describe('Compiler', () => {
@@ -66,6 +67,32 @@ describe('Attribute Handling', () => {
 			const input = document.createElement('input');
 			setAttributes(input, { class: '' });
 			expect(input.hasAttribute('class')).toBe(true);
+		});
+	});
+
+	describe('data-cb attributes', () => {
+		const originalFlag = ChispaDebugConfig.enableDataCbAttributes;
+
+		afterEach(() => {
+			ChispaDebugConfig.enableDataCbAttributes = originalFlag;
+		});
+
+		it('should leave data-cb out of the DOM by default', () => {
+			const button = document.createElement('button');
+			setAttributes(button, { class: 'btn', 'data-cb': 'save-btn' });
+
+			expect(button.hasAttribute('data-cb')).toBe(false);
+			expect(button.className).toBe('btn');
+		});
+
+		it('should keep data-cb, as written in the template, with enableDataCbAttributes', () => {
+			ChispaDebugConfig.enableDataCbAttributes = true;
+			const button = document.createElement('button');
+			setAttributes(button, { class: 'btn', 'data-cb': 'save-btn' });
+			document.body.appendChild(button);
+
+			expect(document.querySelector('[data-cb="save-btn"]')).toBe(button);
+			button.remove();
 		});
 	});
 });

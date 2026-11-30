@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format foll
 ### Added
 
 - `signal.notify()`: marks the dependents of a writable signal as pending without changing its value, for a value mutated in place.
+- `ChispaDebugConfig.enableDataCbAttributes`, enabled by `enableDebugging()`: keeps the `data-cb` attribute of the template on the rendered elements, so that tests and screenshots can select by it.
 
 ### Changed
 

@@ -19,13 +19,15 @@ export const ChispaDebugConfig = {
 	enableMountLogging: false,
 	// Warns when the catalog of the current language has no (non-empty) value for a key, so the source text is shown instead
 	enableMissingTranslationWarnings: false,
+	// Keeps the `data-cb` attribute of the template on the rendered elements, so that tests and screenshots can select by it
+	enableDataCbAttributes: false,
 };
 
 /**
  * Turns on the development warnings that are reliable in any application (missing
- * `data-cb` bindings, inert reactivities and missing translations). The noisier diagnostics
- * (`enableReactivityWarnings`, `enableMountLogging`) stay off unless passed in
- * `overrides`.
+ * `data-cb` bindings, inert reactivities and missing translations) and keeps the `data-cb`
+ * attributes in the DOM. The noisier diagnostics (`enableReactivityWarnings`,
+ * `enableMountLogging`) stay off unless passed in `overrides`.
  *
  * Chispa does not detect the environment: guard the call yourself so that production
  * builds drop it entirely, e.g. in `main.ts`:
@@ -37,6 +39,7 @@ export function enableDebugging(overrides: Partial<typeof ChispaDebugConfig> = {
 		enableMissingBindingWarnings: true,
 		enableInertReactivityWarnings: true,
 		enableMissingTranslationWarnings: true,
+		enableDataCbAttributes: true,
 		...overrides,
 	});
 }
