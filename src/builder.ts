@@ -296,22 +296,18 @@ function isStaticArrayWithComponents(arr: ChispaContent): arr is (Component | Ch
 function processSignalChild(node: Element | DocumentFragment, child: Signal<ChispaContent>) {
 	const anchor = document.createTextNode('');
 	node.appendChild(anchor);
-	let prevValue: Component | ComponentList | null = null;
 
+	// What this reactivity mounts belongs to it (see `Component.mount`): it is unmounted when the
+	// reactivity runs again (the value changed) and when it is disposed (whoever holds it is gone).
 	globalContext.addReactivity(() => {
 		//console.log('Signal child changed', child);
 		const ch = child.get();
-		if (prevValue) {
-			prevValue.unmount();
-		}
 		if (ch === null) {
-			prevValue = null;
 			return;
 		}
 
-		let component: Component | ComponentList;
 		if (isStaticArrayWithComponents(ch)) {
-			component = new Component(() => {
+			const component = new Component(() => {
 				const frag = document.createDocumentFragment();
 				for (const c of ch) {
 					appendChild(frag, c);
@@ -321,14 +317,11 @@ function processSignalChild(node: Element | DocumentFragment, child: Signal<Chis
 			component.mount(node, anchor);
 		} else if (ch instanceof Component || ch instanceof ComponentList) {
 			ch.mount(node, anchor);
-			component = ch;
 		} else {
 			const wrCmp = new Component(() => toNode(ch));
 			//wrCmp.silent = true;
 			wrCmp.mount(node, anchor);
-			component = wrCmp;
 		}
-		prevValue = component;
 	});
 }
 

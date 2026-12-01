@@ -21,7 +21,7 @@ export class Component<TProps extends Dict = any> {
 		public readonly props: TProps | null = null
 	) {}
 
-	mount(container: Node, anchor: Node | null = null) {
+	mount(container: Node, anchor: Node | null = null, owned = true) {
 		if (ChispaDebugConfig.enableMountLogging) console.log('Mounting Component', this);
 
 		// Mounting twice would run the factory again and orphan the nodes of the first
@@ -33,12 +33,15 @@ export class Component<TProps extends Dict = any> {
 		this.container = container;
 		this.anchor = anchor;
 
-		// If mounting within another component, register for automatic unmounting
-		const parentComponent = globalContext.getCurrentComponent();
-		if (parentComponent && parentComponent !== this) {
-			parentComponent.addDisposable({
-				dispose: () => this.unmount(),
-			});
+		// Whoever is being built or executed owns what is mounted meanwhile and unmounts it: a component
+		// when it is unmounted, a reactivity when it runs again or is disposed. A list owns its items itself.
+		if (owned) {
+			const owner = globalContext.getCurrentOwner();
+			if (owner && owner !== this) {
+				owner.addDisposable({
+					dispose: () => this.unmount(),
+				});
+			}
 		}
 
 		globalContext.pushExecutionStack('createComponent');
@@ -216,7 +219,8 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 			let component = this.components.get(keys[index]);
 			if (!component) {
 				component = this.createNewComponent(keys[index]);
-				component.mount(container, anchor);
+				// Not owned by the reactivity running this: an item lives until its key leaves the list
+				component.mount(container, anchor, false);
 			} else if (component.nodes && component.nodes.length > 0) {
 				const lastNode = component.nodes[component.nodes.length - 1];
 				if (lastNode.nextSibling !== anchor) {
@@ -245,10 +249,10 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 		}
 		this.anchor = anchor;
 
-		// If mounting within another component, register for automatic unmounting
-		const parentComponent = globalContext.getCurrentComponent();
-		if (parentComponent && parentComponent !== this) {
-			parentComponent.addDisposable({
+		// Same ownership as a component: see `Component.mount`
+		const owner = globalContext.getCurrentOwner();
+		if (owner && owner !== this) {
+			owner.addDisposable({
 				dispose: () => this.unmount(),
 			});
 		}

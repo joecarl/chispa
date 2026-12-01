@@ -387,6 +387,130 @@ describe('Component Creation, Mounting, and Unmounting', () => {
 		}
 	});
 
+	it('should unmount the component a reactive child shows when its parent is unmounted, also one shown after a change', async () => {
+		vi.useFakeTimers();
+		try {
+			const childUnmountSpy = vi.fn();
+			const isOpen = signal(false);
+
+			const ChildComponent = component(() => {
+				onUnmount(childUnmountSpy);
+				const div = document.createElement('div');
+				div.textContent = 'Child';
+				return div;
+			});
+
+			const ParentComponent = component(() => {
+				const div = document.createElement('div');
+				appendChild(div, () => (isOpen.get() ? ChildComponent() : null));
+				return div;
+			});
+
+			const comp = ParentComponent();
+			const container = document.createElement('div');
+			document.body.appendChild(container);
+			comp.mount(container);
+			expect(container.innerHTML).not.toContain('Child');
+
+			// Out of any component, as from an event handler
+			isOpen.set(true);
+			await vi.runOnlyPendingTimersAsync();
+			expect(container.innerHTML).toContain('Child');
+
+			comp.unmount();
+			expect(childUnmountSpy).toHaveBeenCalledTimes(1);
+			expect(container.innerHTML).toBe('');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('should unmount the component a reactive child shows once, when it changes and when its parent is unmounted', async () => {
+		vi.useFakeTimers();
+		try {
+			const firstUnmountSpy = vi.fn();
+			const secondUnmountSpy = vi.fn();
+			const which = signal<'first' | 'second'>('first');
+
+			const First = component(() => {
+				onUnmount(firstUnmountSpy);
+				return document.createTextNode('First');
+			});
+			const Second = component(() => {
+				onUnmount(secondUnmountSpy);
+				return document.createTextNode('Second');
+			});
+
+			const ParentComponent = component(() => {
+				const div = document.createElement('div');
+				appendChild(div, () => (which.get() === 'first' ? First() : Second()));
+				return div;
+			});
+
+			const comp = ParentComponent();
+			const container = document.createElement('div');
+			document.body.appendChild(container);
+			comp.mount(container);
+
+			which.set('second');
+			await vi.runOnlyPendingTimersAsync();
+			expect(container.textContent).toBe('Second');
+			expect(firstUnmountSpy).toHaveBeenCalledTimes(1);
+
+			comp.unmount();
+			expect(firstUnmountSpy).toHaveBeenCalledTimes(1);
+			expect(secondUnmountSpy).toHaveBeenCalledTimes(1);
+			expect(container.innerHTML).toBe('');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('should unmount a component placed in a node that a reactive child rebuilds, when it is rebuilt and when its parent is unmounted', async () => {
+		vi.useFakeTimers();
+		try {
+			const leafUnmountSpy = vi.fn();
+			const version = signal(0);
+
+			const Leaf = component(() => {
+				onUnmount(leafUnmountSpy);
+				return document.createTextNode('Leaf');
+			});
+
+			const ParentComponent = component(() => {
+				const div = document.createElement('div');
+				appendChild(div, () => {
+					version.get();
+					// What a template builder does with `inner: Leaf()`
+					const wrapper = document.createElement('span');
+					appendChild(wrapper, Leaf());
+					return wrapper;
+				});
+				return div;
+			});
+
+			const comp = ParentComponent();
+			const container = document.createElement('div');
+			document.body.appendChild(container);
+			comp.mount(container);
+
+			version.set(1);
+			await vi.runOnlyPendingTimersAsync();
+			expect(leafUnmountSpy).toHaveBeenCalledTimes(1);
+
+			version.set(2);
+			await vi.runOnlyPendingTimersAsync();
+			expect(leafUnmountSpy).toHaveBeenCalledTimes(2);
+			expect(container.textContent).toBe('Leaf');
+
+			comp.unmount();
+			expect(leafUnmountSpy).toHaveBeenCalledTimes(3);
+			expect(container.innerHTML).toBe('');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('should unmount nested ComponentList when parent is unmounted', () => {
 		const listItemUnmountSpy = vi.fn();
 		const parentUnmountSpy = vi.fn();
