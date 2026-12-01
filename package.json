@@ -1,6 +1,6 @@
 {
 	"name": "chispa",
-	"version": "1.2.0",
+	"version": "1.2.1",
 	"description": "A fully declarative UI reactive engine for building web applications.",
 	"author": "José Carlos HR <joecarlhr@gmail.com>",
 	"license": "MIT",
@@ -32,8 +32,8 @@
 		"url": "git+https://github.com/joecarl/chispa.git"
 	},
 	"dependencies": {
-		"jsdom": "^30.0.1",
-		"prettier": "^3.9.6"
+		"jsdom": "^31.0.1",
+		"prettier": "^3.10.1"
 	},
 	"peerDependencies": {
 		"vite": ">=7"
@@ -45,10 +45,10 @@
 	},
 	"devDependencies": {
 		"@types/jsdom": "^30.0.0",
-		"tsdown": "^0.23.1",
+		"tsdown": "^0.23.7",
 		"typescript": "^7.0.2",
-		"vite": "^8.3.5",
-		"vitest": "^5.1.0"
+		"vite": "^8.4.0",
+		"vitest": "^5.1.2"
 	},
 	"bugs": {
 		"url": "https://github.com/joecarl/chispa/issues"

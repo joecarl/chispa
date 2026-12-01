@@ -2,7 +2,13 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [1.2.0] - Unreleased
+## [1.2.1] - 2026-12-02
+
+### Fixed
+
+- A component shown by a reactive child (`inner: () => …`, a signal or a computed) was not unmounted with its parent if it had appeared after a change: its `onUnmount` callbacks never ran and its effects stayed subscribed.
+
+## [1.2.0] - 2026-11-30
 
 ### Added
 
