@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-10
+
+### Added
+
+- A component or a list item can return more than one node, and content that changes: an array, a function, a signal, a text, another component or a list. See "Items of several nodes" in `DOCUMENTATION.md`.
+- The `ChispaContent` type allows functions, signals, lists and other arrays inside an array of content.
+
+### Fixed
+
+- A function, a signal or a list bound to a `data-cb` at the top level of a template (not inside any element) threw `NotFoundError` on its first change.
+- A reactive child whose value is an array lost the lists, functions and signals in it, unless the array also held a component.
+
+### Changed
+
+- A reactive child or a list that comes first in a fragment gets an empty text node before it.
+- `appendChild` shows nothing for `undefined`, `true` and `false`: it threw on `undefined` and showed the booleans as text.
+
 ## [1.2.1] - 2026-12-02
 
 ### Fixed

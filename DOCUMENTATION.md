@@ -116,6 +116,8 @@ export const MyComponent = component(() => {
 });
 ```
 
+A component can return anything `appendChild` takes: a node, a text, another component, a list, a function or a signal for content that changes, or an array of them. The nodes of an array are mounted one after another in the parent, with no element around them.
+
 ### 3. HTML templates and `data-cb`
 
 Chispa separates structure (HTML) from logic (TS). In your HTML files you use the `data-cb` attribute (Callback Data) to mark the elements you need to control from your code.
@@ -225,6 +227,28 @@ const items = signal([
 return tpl.container({
 	inner: MyList(items),
 });
+```
+
+#### Items of several nodes
+
+An item does not have to be a single element. Its factory can return an array, and a function or a signal in that array is content that changes: what it shows stays next to the rest of the item, moves with it when the list is reordered and is removed with it. For example, a table row that unfolds another row under it:
+
+```typescript
+const Orders = componentList<Order>(
+	(order) => {
+		const open = signal(false);
+		const row = tpl.orderRow({
+			nodes: {
+				customer: { inner: order.computed.customer },
+				toggleBtn: { onclick: () => open.update((v) => !v) },
+			},
+		});
+		const details = () => (open.get() ? tpl.detailsRow({ nodes: { notes: { inner: order.computed.notes } } }) : null);
+
+		return [row, details];
+	},
+	(order) => order.id
+);
 ```
 
 ### Nested node references (`nodes`)
@@ -522,7 +546,7 @@ For finer control, `ChispaDebugConfig` is a mutable object that can be changed a
 
 ### `component<TProps>(factoryFn)`
 
-Creates a component. `factoryFn` receives `props` (typically signals) and must return a node or node structure.
+Creates a component. `factoryFn` receives `props` (typically signals) and returns its content: a node or a template fragment, or anything else `appendChild` takes (several nodes as an array, content that changes as a function or a signal).
 
 ### `signal(value)` / `computed(fn)`
 
@@ -530,7 +554,7 @@ Reactivity primitives. A writable signal has `set`, `update` and `notify`; see [
 
 ### `componentList<T>(itemFactory, keyFn)`
 
-Creates an optimized list component. Returns a function that accepts a `WritableSignal<T[]>`.
+Creates an optimized list component. Returns a function that accepts a `WritableSignal<T[]>`. `itemFactory` returns the content of an item, as the factory of a component does: see [Items of several nodes](#items-of-several-nodes).
 
 ### `mountRoot(component, mountPoint)`
 

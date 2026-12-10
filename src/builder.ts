@@ -1,11 +1,11 @@
-import { Component, ComponentList } from './components';
+import { Component, ComponentList, markStart } from './components';
 import { ChispaDebugConfig } from './config';
 import { globalContext } from './context';
 import { computed, isSignal, type Signal } from './signals';
 
 export type ChispaReactive<T> = T | Signal<T> | (() => T);
 export type ChispaNode = string | number | Node | null;
-export type ChispaContent = ChispaNode | Component | (ChispaNode | Component)[] | ComponentList;
+export type ChispaContent = ChispaNode | Component | ComponentList | ChispaContentReactive[];
 export type ChispaContentReactive = ChispaReactive<ChispaContent>;
 export type ChispaClasses = Record<string, ChispaReactive<boolean>>;
 export type ChispaCSSPropertiesStrings = {
@@ -261,7 +261,8 @@ function setSpecialProps<T extends HTMLElement | SVGElement>(node: T, props: INo
 }
 
 export function appendChild(node: Element | DocumentFragment, child: ChispaContentReactive) {
-	if (child === null) return;
+	// Not content: nothing to show
+	if (child === null || child === undefined || typeof child === 'boolean') return;
 	if (typeof child === 'function') {
 		processSignalChild(node, computed(child));
 		return;
@@ -283,17 +284,8 @@ export function appendChild(node: Element | DocumentFragment, child: ChispaConte
 	node.appendChild(child instanceof Node ? child : document.createTextNode(child.toString()));
 }
 
-function isStaticArrayWithComponents(arr: ChispaContent): arr is (Component | ChispaNode)[] {
-	if (!Array.isArray(arr)) return false;
-	for (const item of arr) {
-		if (item instanceof Component) {
-			return true;
-		}
-	}
-	return false;
-}
-
 function processSignalChild(node: Element | DocumentFragment, child: Signal<ChispaContent>) {
+	markStart(node);
 	const anchor = document.createTextNode('');
 	node.appendChild(anchor);
 
@@ -306,37 +298,16 @@ function processSignalChild(node: Element | DocumentFragment, child: Signal<Chis
 			return;
 		}
 
-		if (isStaticArrayWithComponents(ch)) {
-			const component = new Component(() => {
-				const frag = document.createDocumentFragment();
-				for (const c of ch) {
-					appendChild(frag, c);
-				}
-				return frag;
-			});
-			component.mount(node, anchor);
-		} else if (ch instanceof Component || ch instanceof ComponentList) {
-			ch.mount(node, anchor);
+		// Not `node`: built in a fragment, the anchor is now wherever the fragment's content was inserted
+		const parent = anchor.parentNode ?? node;
+
+		if (ch instanceof Component || ch instanceof ComponentList) {
+			ch.mount(parent, anchor);
 		} else {
-			const wrCmp = new Component(() => toNode(ch));
+			// Any other content is what a component returns
+			const wrCmp = new Component(() => ch);
 			//wrCmp.silent = true;
-			wrCmp.mount(node, anchor);
+			wrCmp.mount(parent, anchor);
 		}
 	});
-}
-
-function toNode(n: ChispaNode | ChispaNode[]): Node | null {
-	if (Array.isArray(n)) {
-		const frag = document.createDocumentFragment();
-		const nodes = n.map((c) => toNode(c)).filter((n) => n !== null);
-		frag.append(...nodes);
-		return frag;
-	} else if (n instanceof Node) {
-		return n;
-	} else if (typeof n === 'string' || typeof n === 'number') {
-		return document.createTextNode(n.toString());
-	} else {
-		return null;
-		//throw new Error('Invalid node type');
-	}
 }

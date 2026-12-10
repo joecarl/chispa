@@ -13,7 +13,9 @@ const MyList = componentList<IDemoItem, { citySuffix: Signal<string> }>(
 		if (!isWritableSignal(list)) {
 			throw new Error('List must be a writable signal');
 		}
-		return tpl.listRow({
+		const showDetail = signal(false);
+
+		const row = tpl.listRow({
 			nodes: {
 				id: { inner: item.computed.id },
 				name: { inner: item.computed.nombre },
@@ -47,8 +49,19 @@ const MyList = componentList<IDemoItem, { citySuffix: Signal<string> }>(
 						list.update((v) => v.filter((_, i) => i !== idx));
 					},
 				},
+				detailBtn: {
+					onclick: () => showDetail.update((v) => !v),
+				},
 			},
 		});
+
+		// Un item puede tener varios nodos: la fila de detalle va bajo la suya, se mueve y se elimina con ella
+		const detail = () =>
+			showDetail.get()
+				? tpl.detailRow({ nodes: { detailText: { inner: () => `${item.get().nombre}, ${item.get().edad} años, ${item.get().ciudad}` } } })
+				: null;
+
+		return [row, detail];
 	},
 	(item) => item.id
 );
@@ -80,11 +93,14 @@ export const DemoTable = component((props) => {
 			editBtn: null,
 			moveupBtn: null,
 			removeBtn: null,
+			detailBtn: null,
 		},
 	});
 
 	return tpl.fragment({
 		listRow: () => (showTable.get() ? MyList(list, { citySuffix }) : hiddenRowsIndicator),
+		// La fila de detalle la crea cada item de la lista
+		detailRow: null,
 		addBtn: {
 			onclick: () => {
 				if (showTable.get() === false) {

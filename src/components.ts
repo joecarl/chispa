@@ -1,13 +1,45 @@
-import { ChispaContent } from './builder';
+import { appendChild, ChispaContentReactive } from './builder';
 import { ChispaDebugConfig } from './config';
 import { globalContext, IDisposable } from './context';
 import { computed, Signal, WritableSignal } from './signals';
 
 export type Dict = Record<string, any>;
-export type ComponentFactory<TProps extends Dict> = (props: TProps) => ChispaContent;
+export type ComponentFactory<TProps extends Dict> = (props: TProps) => ChispaContentReactive;
+
+/**
+ * Whoever builds a fragment follows its content by the first and the last node. Content that can
+ * show nothing, or change, must not be the first: when nothing precedes it, an empty text goes before.
+ * That text belongs to the fragment, not to the content after it: it stays when the content is gone.
+ */
+export function markStart(container: Node, before: Node | null = null) {
+	if (container.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+	if (before ? before.previousSibling : container.lastChild) return;
+	container.insertBefore(document.createTextNode(''), before);
+}
+
+/**
+ * What a factory returned, as nodes. Anything but a node or a text goes through `appendChild`,
+ * which mounts its components and keeps its reactive parts up to date.
+ */
+function toNodes(content: ChispaContentReactive | undefined): Node[] | null {
+	if (content === null || content === undefined) return null;
+	// The usual value of a reactive child: no fragment to build for it
+	if (typeof content === 'string' || typeof content === 'number') return [document.createTextNode(content.toString())];
+	if (content instanceof Node && content.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return [content];
+	let fragment = content as DocumentFragment;
+	if (!(content instanceof Node)) {
+		fragment = document.createDocumentFragment();
+		appendChild(fragment, content);
+	}
+	return Array.from(fragment.childNodes);
+}
 
 export class Component<TProps extends Dict = any> {
-	public nodes: Node[] | null = null;
+	/**
+	 * The nodes it was mounted with. Its reactive content may change the ones in between
+	 * afterwards; the first and the last stay.
+	 */
+	private mounted: Node[] | null = null;
 
 	private container: Node | null = null;
 
@@ -47,37 +79,48 @@ export class Component<TProps extends Dict = any> {
 		globalContext.pushExecutionStack('createComponent');
 		globalContext.pushComponentStack(this);
 		try {
-			const node = this.factoryFn ? (this.factoryFn as any)(this.props) : null;
-			// if node is fragment, convert to array of nodes
-			if (node) {
-				if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
-					this.nodes = Array.from(node.childNodes);
-				} else {
-					this.nodes = [node];
-				}
-			} else {
-				this.nodes = null;
-			}
+			const content = this.factoryFn ? (this.factoryFn as any)(this.props) : null;
+			// Still as the current component: it owns what the content mounts and tracks
+			this.mounted = toNodes(content);
 		} finally {
 			// Always restore the stacks: if the factory throws and the 'createComponent'
 			// frame stays pushed, every later signal read fails and the whole page freezes.
 			globalContext.popComponentStack();
 			globalContext.popExecutionStack();
 		}
-		this.insertNodes();
+		this.insertNodes(this.mounted);
 	}
 
 	reanchor(anchor: Node | null) {
 		this.anchor = anchor;
+		// Built in a fragment, the anchor is now wherever the fragment's content was inserted
+		if (anchor && anchor.parentNode) this.container = anchor.parentNode;
 
 		//console.log('reanchoring', this.nodes, ' before anchor', this.anchor);
-		this.insertNodes();
+		this.insertNodes(this.nodes);
 	}
 
-	private insertNodes() {
-		if (!this.container || !this.nodes) return;
+	/**
+	 * Every node it has right now, in order: the ones it was mounted with and whatever its
+	 * reactive content has put between the first and the last since.
+	 */
+	get nodes(): Node[] | null {
+		const mounted = this.mounted;
+		if (!mounted || mounted.length < 2) return mounted;
+		const last = mounted[mounted.length - 1];
+		const nodes: Node[] = [];
+		for (let node: Node | null = mounted[0]; node; node = node.nextSibling) {
+			nodes.push(node);
+			if (node === last) return nodes;
+		}
+		// The ends are no longer siblings, so there is nothing in between to trust
+		return mounted;
+	}
+
+	private insertNodes(nodes: Node[] | null) {
+		if (!this.container || !nodes) return;
 		// Insertar en la nueva posición
-		for (const node of this.nodes) {
+		for (const node of nodes) {
 			if (this.anchor) {
 				this.container.insertBefore(node, this.anchor);
 			} else {
@@ -93,8 +136,9 @@ export class Component<TProps extends Dict = any> {
 	unmount() {
 		if (ChispaDebugConfig.enableMountLogging) console.log('Unmounting Component', this);
 
-		if (this.nodes) {
-			this.nodes.forEach((node) => {
+		const nodes = this.nodes;
+		if (nodes) {
+			nodes.forEach((node) => {
 				if (node && node.parentNode) {
 					node.parentNode.removeChild(node);
 				}
@@ -104,7 +148,7 @@ export class Component<TProps extends Dict = any> {
 			d.dispose();
 		});
 		this.disposables = [];
-		this.nodes = null;
+		this.mounted = null;
 		this.container = null;
 		this.anchor = null;
 	}
@@ -131,7 +175,7 @@ export function onUnmount(unmountFn: () => void) {
 	}
 }
 
-type ItemFactoryFn<T, TProps = any> = (item: Signal<T>, index: Signal<number>, list: Signal<T[]>, props: TProps, key: any) => ChispaContent;
+type ItemFactoryFn<T, TProps = any> = (item: Signal<T>, index: Signal<number>, list: Signal<T[]>, props: TProps, key: any) => ChispaContentReactive;
 type KeyFn<T> = (item: T, index: number) => any;
 
 export class ComponentList<TItem = any, TProps extends Dict = any> {
@@ -207,7 +251,8 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 			console.warn('Container is null in synchronizeComponents');
 			return;
 		}
-		const container = this.container;
+		// Built in a fragment, the list is now wherever the fragment's content was inserted
+		const container = this.anchor?.parentNode ?? this.container;
 
 		// Recorrer los items de atrás hacia adelante manteniendo el anchor de inserción.
 		// Tras procesar los items i+1..n, esa región ya está en su orden final empezando
@@ -217,18 +262,20 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 		let anchor = this.anchor;
 		for (let index = items.length - 1; index >= 0; index--) {
 			let component = this.components.get(keys[index]);
+			let componentNodes = component?.nodes;
 			if (!component) {
 				component = this.createNewComponent(keys[index]);
 				// Not owned by the reactivity running this: an item lives until its key leaves the list
 				component.mount(container, anchor, false);
-			} else if (component.nodes && component.nodes.length > 0) {
-				const lastNode = component.nodes[component.nodes.length - 1];
+				componentNodes = component.nodes;
+			} else if (componentNodes && componentNodes.length > 0) {
+				const lastNode = componentNodes[componentNodes.length - 1];
 				if (lastNode.nextSibling !== anchor) {
 					component.reanchor(anchor);
 				}
 			}
-			if (component.nodes && component.nodes.length > 0) {
-				anchor = component.nodes[0];
+			if (componentNodes && componentNodes.length > 0) {
+				anchor = componentNodes[0];
 			}
 		}
 	}
@@ -247,6 +294,7 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 			container.appendChild(anchor);
 			this.ownAnchor = anchor;
 		}
+		markStart(container, anchor);
 		this.anchor = anchor;
 
 		// Same ownership as a component: see `Component.mount`

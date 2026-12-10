@@ -33,8 +33,13 @@
 					<button data-cb="edit-btn">Edit</button>
 					<button data-cb="moveup-btn">Up</button>
 					<button data-cb="remove-btn">Del</button>
+					<button data-cb="detail-btn" class="btn-secondary">Info</button>
 				</div>
 			</td>
+		</tr>
+		<tr data-cb="detail-row" class="list-row">
+			<td class="text-muted">↳</td>
+			<td data-cb="detail-text" colspan="4" class="text-muted">Detalle</td>
 		</tr>
 		<tr class="list-row">
 			<td class="text-muted">-</td>
@@ -48,6 +53,7 @@
 
 <small>
 	Esta tabla permite añadir, editar, mover y eliminar filas dinámicamente.<br>
+	"Info" despliega bajo cada fila otra con su detalle, que se mueve y se elimina con ella.<br>
 	Pulsar el botón "Toggle" mostrará u ocultará las filas dinámicas (desmonta/monta el componente).
 </small>
 
