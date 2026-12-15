@@ -48,6 +48,41 @@ describe('AppContext.scheduleRefresh', () => {
 		ChispaConfig.maxScheduleIterations = original;
 	});
 
+	it('schedules the refresh once for a write, however many dependents it has', async () => {
+		const s = signal(0);
+		let runs = 0;
+		for (let i = 0; i < 50; i++) {
+			globalContext.addReactivity(() => {
+				s.get();
+				runs++;
+			});
+		}
+
+		const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+		s.set(1);
+		expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+		setTimeoutSpy.mockRestore();
+
+		await vi.runOnlyPendingTimersAsync();
+		expect(runs).toBe(100);
+	});
+
+	it('still refreshes after a scheduled refresh was lost', async () => {
+		const s = signal(0);
+		let seen = -1;
+		globalContext.addReactivity(() => {
+			seen = s.get();
+		});
+
+		// Un test que descarta los temporizadores falsos pierde el refresco que estaba programado
+		s.set(1);
+		vi.clearAllTimers();
+
+		s.set(2);
+		await vi.runOnlyPendingTimersAsync();
+		expect(seen).toBe(2);
+	});
+
 	it('runs a reactivity once per refresh even if it writes a signal it reads', async () => {
 		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const count = signal(0);

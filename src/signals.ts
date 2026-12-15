@@ -37,6 +37,13 @@ abstract class Signal<T> {
 		this.contexts.delete(ctx);
 	}
 
+	// Marca como pendientes a los dependientes y programa el refresco una sola vez, no una por cada uno
+	protected markDependentsDirty() {
+		if (this.contexts.size === 0) return;
+		this.contexts.forEach((ctx) => ctx.markDirty());
+		globalContext.scheduleRefresh();
+	}
+
 	dispose() {
 		//console.log('disposing signal', this);
 		this.contexts.forEach((ctx) => {
@@ -77,7 +84,7 @@ class WritableSignal<T> extends Signal<T> {
 	 * place (`list.get().push(item); list.notify()`), which `set` would see as unchanged.
 	 */
 	notify() {
-		this.contexts.forEach((ctx) => ctx.markDirty());
+		this.markDependentsDirty();
 	}
 }
 
@@ -104,7 +111,7 @@ class ComputedSignal<T> extends Signal<T> {
 		const newValue = this.computeFn();
 		if (!Object.is(newValue, this.value)) {
 			this.value = newValue;
-			this.contexts.forEach((ctx) => ctx.markDirty());
+			this.markDependentsDirty();
 		}
 	}
 }

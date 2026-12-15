@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file. The format foll
 ### Changed
 
 - A list gives each item its `item` and `index` from a single pass, instead of every item searching the array on each change.
+- A write to a signal schedules the refresh once, instead of once per dependent.
 
 ## [1.3.0] - 2026-12-10
 

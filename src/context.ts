@@ -195,10 +195,10 @@ export class Reactivity implements IDisposable, IDisposableOwner {
 		owned.forEach((d) => d.dispose());
 	}
 
+	// Solo marca: el refresco lo programa la señal que avisa, una vez para todos sus dependientes
 	markDirty() {
 		this.dirty = true;
 		globalContext.addDirtyContext(this);
-		globalContext.scheduleRefresh();
 	}
 
 	addSignal(signal: Signal<any>) {
