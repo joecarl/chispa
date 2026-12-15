@@ -36,6 +36,7 @@ State in Chispa is managed through signals.
 - **`computed(fn)`**: Creates a read-only signal derived from other signals.
 - **`effect(fn)`**: Runs `fn` and re-runs it whenever any of the signals it reads changes.
 - **`.get()`**: Returns the current value (and registers the dependency when called inside a reactive context).
+- **`.peek()`**: Returns the current value without registering the dependency. Unlike `.get()`, it can be called while a component is being created.
 - **`.set(value)`** / **`.update(fn)`**: Updates the value of a writable signal. Writing the value it already holds is not a change (see [Equality](#equality)).
 - **`.notify()`**: Marks the dependents of a writable signal as pending without changing its value, for a value mutated in place.
 

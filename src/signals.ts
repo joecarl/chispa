@@ -24,6 +24,14 @@ abstract class Signal<T> {
 		return this.value;
 	}
 
+	/**
+	 * Returns the current value without subscribing whoever is running to the signal.
+	 * Unlike `get()`, it can also be called while a component is being created.
+	 */
+	peek() {
+		return this.value;
+	}
+
 	public readonly computed = new Proxy(
 		{},
 		{

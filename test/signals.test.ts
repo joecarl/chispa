@@ -99,6 +99,50 @@ describe('Signals', () => {
 		});
 	});
 
+	describe('peek()', () => {
+		it('should return the current value of a signal and of a computed', async () => {
+			const s = signal(1);
+			const double = computed(() => s.get() * 2);
+			expect(s.peek()).toBe(1);
+			expect(double.peek()).toBe(2);
+
+			s.set(5);
+			expect(s.peek()).toBe(5);
+			await vi.runAllTimersAsync();
+			expect(double.peek()).toBe(10);
+		});
+
+		it('should not subscribe the effect or the computed that calls it', async () => {
+			const tracked = signal(1);
+			const peeked = signal(10);
+			const effectFn = vi.fn(() => tracked.get() + peeked.peek());
+			effect(effectFn);
+			const sum = computed(() => tracked.get() + peeked.peek());
+
+			peeked.set(20);
+			await vi.runAllTimersAsync();
+			expect(effectFn).toHaveBeenCalledTimes(1);
+			expect(sum.get()).toBe(11);
+
+			// Cuando otra señal los vuelve a ejecutar, leen el valor que haya en ese momento
+			tracked.set(2);
+			await vi.runAllTimersAsync();
+			expect(effectFn).toHaveBeenCalledTimes(2);
+			expect(sum.get()).toBe(22);
+		});
+
+		it('should be readable while a component is being created', () => {
+			const s = signal(1);
+
+			globalContext.pushExecutionStack('createComponent');
+			try {
+				expect(s.peek()).toBe(1);
+			} finally {
+				globalContext.popExecutionStack();
+			}
+		});
+	});
+
 	describe('computed()', () => {
 		it('should compute a value based on other signals', async () => {
 			const a = signal(1);

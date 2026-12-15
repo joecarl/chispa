@@ -2,10 +2,11 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [1.3.1] - Unreleased
+## [1.4.0] - Unreleased
 
 ### Added
 
+- `peek()` on signals: returns the current value without subscribing to the signal.
 - `ChispaDebugConfig.enableDuplicateKeyWarnings`, enabled by `enableDebugging()`: warns when the key function of a list returns the same key for two items, of which only the first is shown.
 
 ### Fixed
