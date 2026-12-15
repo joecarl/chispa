@@ -176,7 +176,12 @@ export function onUnmount(unmountFn: () => void) {
 }
 
 // Lo que la lista guarda de cada key: el componente del item y las señales que recibe
-type ListEntry<T, TProps extends Dict> = { component: Component<TProps>; item: WritableSignal<T>; index: WritableSignal<number> };
+interface ListEntry<T, TProps extends Dict> {
+	component: Component<TProps>;
+	item: WritableSignal<T>;
+	index: WritableSignal<number>;
+}
+
 type ItemFactoryFn<T, TProps = any> = (item: Signal<T>, index: Signal<number>, list: Signal<T[]>, props: TProps, key: any) => ChispaContentReactive;
 type KeyFn<T> = (item: T, index: number) => any;
 
@@ -249,6 +254,8 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 			else this.warnDuplicateKey(keys[i], i);
 		}
 
+		const staying = this.findStaying(keys, indexByKey);
+
 		// Eliminar los componentes cuya key ya no está en la lista
 		const componentsToRemove = this.getAllComponents().filter((component) => !keySet.has(component.key));
 		componentsToRemove.forEach((component) => this.removeComponent(component));
@@ -263,23 +270,24 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 		// Recorrer los items de atrás hacia adelante manteniendo el anchor de inserción.
 		// Tras procesar los items i+1..n, esa región ya está en su orden final empezando
 		// justo antes de `anchor`, así que el item i está bien colocado si y solo si su
-		// último nodo precede a `anchor`. El propio DOM es la fuente de verdad: no hace
-		// falta contabilidad paralela de keys, y los items ya ordenados no se mueven.
+		// último nodo precede a `anchor`. El propio DOM es la fuente de verdad, y los items
+		// ya ordenados no se mueven.
 		let anchor = this.anchor;
 		for (let index = items.length - 1; index >= 0; index--) {
+			// Una key repetida solo se muestra en su primera posición
+			if (indexByKey.get(keys[index]) !== index) continue;
 			let entry = this.entries.get(keys[index]);
 			let componentNodes = entry?.component.nodes;
-			const ownIndex = indexByKey.get(keys[index])!;
 			if (!entry) {
-				entry = this.createEntry(keys[index], items[ownIndex], ownIndex);
+				entry = this.createEntry(keys[index], items[index], index);
 				// Not owned by the reactivity running this: an item lives until its key leaves the list
 				entry.component.mount(container, anchor, false);
 				componentNodes = entry.component.nodes;
 			} else {
 				// `set` ignora un valor que no ha cambiado, así que solo se refrescan los items que cambiaron
-				entry.item.set(items[ownIndex]);
-				entry.index.set(ownIndex);
-				if (componentNodes && componentNodes.length > 0) {
+				entry.item.set(items[index]);
+				entry.index.set(index);
+				if (componentNodes && componentNodes.length > 0 && !staying?.has(index)) {
 					const lastNode = componentNodes[componentNodes.length - 1];
 					if (lastNode.nextSibling !== anchor) {
 						entry.component.reanchor(anchor);
@@ -290,6 +298,26 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 				anchor = componentNodes[0];
 			}
 		}
+	}
+
+	/**
+	 * Los índices de los items que no hay que mover tras una reordenación: los de la subsecuencia
+	 * creciente más larga de sus posiciones anteriores, que ya están en orden entre sí. Así un
+	 * intercambio mueve dos items y no todos los que hay entre ellos. Devuelve null si los items
+	 * que ya estaban siguen en el mismo orden, que es lo habitual: entonces basta con mirar el DOM.
+	 */
+	private findStaying(keys: any[], indexByKey: Map<any, number>): Set<number> | null {
+		// La posición anterior de cada item, que es el índice que aún guarda su señal; -1 si es nuevo
+		// o es la repetición de una key. Con `peek`, para que la lista no se suscriba a esos índices.
+		const previous = keys.map((key, index) => (indexByKey.get(key) === index ? (this.entries.get(key)?.index.peek() ?? -1) : -1));
+		let last = -1;
+		const reordered = previous.some((position) => {
+			if (position < 0) return false;
+			const before = last;
+			last = position;
+			return position < before;
+		});
+		return reordered ? longestIncreasingSubsequence(previous) : null;
 	}
 
 	private warnDuplicateKey(key: any, index: number) {
@@ -367,4 +395,30 @@ export function componentList<TItem, TProps extends Dict = any>(itemFactoryFn: I
 		const list = new ComponentList(itemFactoryFn, keyFn, listSignal, props);
 		return list;
 	};
+}
+
+// Los índices de la subsecuencia creciente más larga de `values`. Los valores negativos no cuentan.
+function longestIncreasingSubsequence(values: number[]): Set<number> {
+	// tails[n]: el índice donde acaba la subsecuencia de longitud n + 1 que termina en el valor más bajo
+	const tails: number[] = [];
+	// El índice que precede a cada uno en su subsecuencia
+	const before: number[] = [];
+	values.forEach((value, index) => {
+		if (value < 0) return;
+		let low = 0;
+		let high = tails.length;
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (values[tails[middle]] < value) low = middle + 1;
+			else high = middle;
+		}
+		before[index] = low > 0 ? tails[low - 1] : -1;
+		tails[low] = index;
+	});
+
+	const result = new Set<number>();
+	for (let index = tails.length > 0 ? tails[tails.length - 1] : -1; index >= 0; index = before[index]) {
+		result.add(index);
+	}
+	return result;
 }

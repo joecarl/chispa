@@ -519,6 +519,77 @@ describe('Component Creation, Mounting, and Unmounting', () => {
 		}
 	});
 
+	it('should move only the items that changed place when the list is reordered', async () => {
+		vi.useFakeTimers();
+		try {
+			const ItemList = componentList<{ id: number }>(
+				(item, index, list, props, key) => {
+					const div = document.createElement('div');
+					div.textContent = String(key);
+					return div;
+				},
+				(item) => item.id
+			);
+
+			const container = document.createElement('div');
+			const base = Array.from({ length: 100 }, (_, id) => ({ id }));
+			const listSignal = signal(base);
+			ItemList(listSignal).mount(container);
+			const insertSpy = vi.spyOn(container, 'insertBefore');
+
+			// Cuántos nodos se mueven al pasar del orden inicial a `next`
+			const movesTo = async (next: { id: number }[]) => {
+				listSignal.set(base);
+				await vi.runOnlyPendingTimersAsync();
+				insertSpy.mockClear();
+				listSignal.set(next);
+				await vi.runOnlyPendingTimersAsync();
+				expect(Array.from(container.children).map((c) => c.textContent)).toEqual(next.map((item) => String(item.id)));
+				return insertSpy.mock.calls.length;
+			};
+
+			const swapped = base.slice();
+			[swapped[1], swapped[98]] = [swapped[98], swapped[1]];
+			expect(await movesTo(swapped)).toBe(2);
+			expect(await movesTo([base[99], ...base.slice(0, 99)])).toBe(1);
+			expect(await movesTo([...base.slice(1), base[0]])).toBe(1);
+			// Con quitar e insertar a la vez: se mueve solo el que cambia de sitio
+			expect(await movesTo([base[50], ...base.slice(2, 50), { id: 500 }, ...base.slice(51)])).toBe(2);
+			// Al invertir no hay dos items que sigan en orden: se mueven todos menos uno
+			expect(await movesTo(base.slice().reverse())).toBe(99);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('should keep the nodes of an item of several nodes in order when its key is repeated', async () => {
+		vi.useFakeTimers();
+		try {
+			const ItemList = componentList<{ id: string }>(
+				(item, index, list, props, key) => {
+					const first = document.createElement('p');
+					first.textContent = key + '1';
+					const second = document.createElement('p');
+					second.textContent = key + '2';
+					return [first, second];
+				},
+				(item) => item.id
+			);
+
+			const container = document.createElement('div');
+			const listSignal = signal([{ id: 'a' }, { id: 'a' }]);
+			ItemList(listSignal).mount(container);
+			const texts = () => Array.from(container.children).map((c) => c.textContent);
+			expect(texts()).toEqual(['a1', 'a2']);
+
+			listSignal.set([{ id: 'b' }, { id: 'a' }, { id: 'b' }, { id: 'a' }]);
+			await vi.runOnlyPendingTimersAsync();
+			expect(texts()).toEqual(['b1', 'b2', 'a1', 'a2']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('should unmount the component a reactive child shows when its parent is unmounted, also one shown after a change', async () => {
 		vi.useFakeTimers();
 		try {

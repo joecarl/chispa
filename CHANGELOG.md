@@ -13,11 +13,13 @@ All notable changes to this project are documented in this file. The format foll
 
 - An effect or a computed that threw left the engine as if it were still running: whatever was created afterwards was tracked and owned by it.
 - An effect or a computed that throws during a refresh no longer keeps the rest of the pending ones from running. The error is reported as an uncaught error.
+- A list item of several nodes whose key was repeated had its nodes out of order.
 
 ### Changed
 
 - A list gives each item its `item` and `index` from a single pass, instead of every item searching the array on each change.
 - A write to a signal schedules the refresh once, instead of once per dependent.
+- Reordering a list moves only the items that changed place: swapping two items moves those two, not every item between them.
 - A reactive child whose value is a text or a number shows it in a single text node, updated in place.
 
 ## [1.3.0] - 2026-12-10
