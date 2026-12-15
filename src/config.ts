@@ -21,12 +21,14 @@ export const ChispaDebugConfig = {
 	enableMissingTranslationWarnings: false,
 	// Keeps the `data-cb` attribute of the template on the rendered elements, so that tests and screenshots can select by it
 	enableDataCbAttributes: false,
+	// Avisa cuando la función de key de una lista devuelve la misma key para dos items, de modo que solo se muestra el primero
+	enableDuplicateKeyWarnings: false,
 };
 
 /**
  * Turns on the development warnings that are reliable in any application (missing
- * `data-cb` bindings, inert reactivities and missing translations) and keeps the `data-cb`
- * attributes in the DOM. The noisier diagnostics (`enableReactivityWarnings`,
+ * `data-cb` bindings, inert reactivities, missing translations and repeated list keys) and
+ * keeps the `data-cb` attributes in the DOM. The noisier diagnostics (`enableReactivityWarnings`,
  * `enableMountLogging`) stay off unless passed in `overrides`.
  *
  * Chispa does not detect the environment: guard the call yourself so that production
@@ -40,6 +42,7 @@ export function enableDebugging(overrides: Partial<typeof ChispaDebugConfig> = {
 		enableInertReactivityWarnings: true,
 		enableMissingTranslationWarnings: true,
 		enableDataCbAttributes: true,
+		enableDuplicateKeyWarnings: true,
 		...overrides,
 	});
 }

@@ -1,7 +1,7 @@
 import { appendChild, ChispaContentReactive } from './builder';
 import { ChispaDebugConfig } from './config';
 import { globalContext, IDisposable } from './context';
-import { computed, Signal, WritableSignal } from './signals';
+import { signal, Signal, WritableSignal } from './signals';
 
 export type Dict = Record<string, any>;
 export type ComponentFactory<TProps extends Dict> = (props: TProps) => ChispaContentReactive;
@@ -175,11 +175,13 @@ export function onUnmount(unmountFn: () => void) {
 	}
 }
 
+// Lo que la lista guarda de cada key: el componente del item y las señales que recibe
+type ListEntry<T, TProps extends Dict> = { component: Component<TProps>; item: WritableSignal<T>; index: WritableSignal<number> };
 type ItemFactoryFn<T, TProps = any> = (item: Signal<T>, index: Signal<number>, list: Signal<T[]>, props: TProps, key: any) => ChispaContentReactive;
 type KeyFn<T> = (item: T, index: number) => any;
 
 export class ComponentList<TItem = any, TProps extends Dict = any> {
-	private readonly components: Map<string, Component<TProps>>;
+	private readonly entries = new Map<any, ListEntry<TItem, TProps>>(); // Map de key a la entrada del item, para buscar de forma eficiente
 	private container: Node | null = null; // Contenedor donde se montan los nodos
 	private anchor: Node | null = null; // Nodes must be inserted before this node
 	private ownAnchor: Node | null = null; // Anchor created by this list when mounted without one
@@ -190,22 +192,20 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 		private readonly keyFn: KeyFn<TItem>,
 		private readonly itemsSignal: Signal<TItem[]>,
 		private readonly props: TProps | null = null
-	) {
-		this.components = new Map();
-	}
+	) {}
 
 	/**
 	 * Obtiene todos los componentes
 	 */
 	private getAllComponents(): Component[] {
-		return Array.from(this.components.values());
+		return Array.from(this.entries.values(), (entry) => entry.component);
 	}
 
 	/**
 	 * Limpia todos los componentes
 	 */
 	private clear(): void {
-		Array.from(this.components.values()).forEach((component) => {
+		this.getAllComponents().forEach((component) => {
 			this.removeComponent(component);
 		});
 	}
@@ -216,23 +216,23 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 	private removeComponent(component: Component) {
 		component.unmount();
 		// Keys can be falsy ('', 0, false), so no truthiness check here
-		this.components.delete(component.key);
+		this.entries.delete(component.key);
 	}
 
 	/**
-	 * Crea un nuevo componente
+	 * Crea la entrada de una key: su componente y las señales que recibe
 	 */
-	private createNewComponent(key: any): Component {
+	private createEntry(key: any, initialItem: TItem, initialIndex: number): ListEntry<TItem, TProps> {
+		const item = signal(initialItem);
+		const index = signal(initialIndex);
 		const factory = (props: TProps) => {
-			const item = computed(() => this.itemsSignal.get().find((v, index) => this.keyFn(v, index) === key)!);
-			const index = computed(() => this.itemsSignal.get().findIndex((v, index) => this.keyFn(v, index) === key));
 			return this.itemFactoryFn ? this.itemFactoryFn(item, index, this.itemsSignal, props, key) : null;
 		};
 
-		const component = new Component(factory, key, this.props);
-		this.components.set(key, component);
+		const entry = { component: new Component(factory, key, this.props), item, index };
+		this.entries.set(key, entry);
 
-		return component;
+		return entry;
 	}
 
 	/**
@@ -242,6 +242,12 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 		const items = this.itemsSignal.get();
 		const keys = items.map((item, index) => this.keyFn(item, index));
 		const keySet = new Set(keys);
+		// Con una key repetida gana el primer item: es el que se muestra, con su índice
+		const indexByKey = new Map<any, number>();
+		for (let i = 0; i < keys.length; i++) {
+			if (!indexByKey.has(keys[i])) indexByKey.set(keys[i], i);
+			else this.warnDuplicateKey(keys[i], i);
+		}
 
 		// Eliminar los componentes cuya key ya no está en la lista
 		const componentsToRemove = this.getAllComponents().filter((component) => !keySet.has(component.key));
@@ -261,23 +267,38 @@ export class ComponentList<TItem = any, TProps extends Dict = any> {
 		// falta contabilidad paralela de keys, y los items ya ordenados no se mueven.
 		let anchor = this.anchor;
 		for (let index = items.length - 1; index >= 0; index--) {
-			let component = this.components.get(keys[index]);
-			let componentNodes = component?.nodes;
-			if (!component) {
-				component = this.createNewComponent(keys[index]);
+			let entry = this.entries.get(keys[index]);
+			let componentNodes = entry?.component.nodes;
+			const ownIndex = indexByKey.get(keys[index])!;
+			if (!entry) {
+				entry = this.createEntry(keys[index], items[ownIndex], ownIndex);
 				// Not owned by the reactivity running this: an item lives until its key leaves the list
-				component.mount(container, anchor, false);
-				componentNodes = component.nodes;
-			} else if (componentNodes && componentNodes.length > 0) {
-				const lastNode = componentNodes[componentNodes.length - 1];
-				if (lastNode.nextSibling !== anchor) {
-					component.reanchor(anchor);
+				entry.component.mount(container, anchor, false);
+				componentNodes = entry.component.nodes;
+			} else {
+				// `set` ignora un valor que no ha cambiado, así que solo se refrescan los items que cambiaron
+				entry.item.set(items[ownIndex]);
+				entry.index.set(ownIndex);
+				if (componentNodes && componentNodes.length > 0) {
+					const lastNode = componentNodes[componentNodes.length - 1];
+					if (lastNode.nextSibling !== anchor) {
+						entry.component.reanchor(anchor);
+					}
 				}
 			}
 			if (componentNodes && componentNodes.length > 0) {
 				anchor = componentNodes[0];
 			}
 		}
+	}
+
+	private warnDuplicateKey(key: any, index: number) {
+		if (!ChispaDebugConfig.enableDuplicateKeyWarnings) return;
+		const shown = typeof key === 'string' ? `'${key}'` : String(key);
+		console.warn(
+			`[chispa] componentList: the key ${shown} is repeated at index ${index}, so only the first item with it is shown. ` +
+				`The key function must return a different value for each item.`
+		);
 	}
 
 	mount(container: Node, anchor: Node | null = null) {

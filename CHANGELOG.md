@@ -4,10 +4,18 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [1.3.1] - Unreleased
 
+### Added
+
+- `ChispaDebugConfig.enableDuplicateKeyWarnings`, enabled by `enableDebugging()`: warns when the key function of a list returns the same key for two items, of which only the first is shown.
+
 ### Fixed
 
 - An effect or a computed that threw left the engine as if it were still running: whatever was created afterwards was tracked and owned by it.
 - An effect or a computed that throws during a refresh no longer keeps the rest of the pending ones from running. The error is reported as an uncaught error.
+
+### Changed
+
+- A list gives each item its `item` and `index` from a single pass, instead of every item searching the array on each change.
 
 ## [1.3.0] - 2026-12-10
 

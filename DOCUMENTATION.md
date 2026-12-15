@@ -214,7 +214,7 @@ const MyList = componentList<ItemType>(
 			},
 		});
 	},
-	// Key function: unique identifier
+	// Key function: a different value for each item
 	(item) => item.id
 );
 
@@ -525,7 +525,7 @@ import { enableDebugging } from 'chispa';
 if (import.meta.env.DEV) enableDebugging();
 ```
 
-`enableDebugging()` enables the warnings that are reliable in any application (`enableMissingBindingWarnings`, `enableInertReactivityWarnings` and `enableMissingTranslationWarnings`) and keeps the `data-cb` attributes in the DOM (`enableDataCbAttributes`). The noisier diagnostics stay off unless you pass them explicitly, e.g. `enableDebugging({ enableMountLogging: true })`. In particular `enableReactivityWarnings` reports every reactivity created outside a component, which by design includes the effects that services obtained with `inject` set up in their constructors.
+`enableDebugging()` enables the warnings that are reliable in any application (`enableMissingBindingWarnings`, `enableInertReactivityWarnings`, `enableMissingTranslationWarnings` and `enableDuplicateKeyWarnings`) and keeps the `data-cb` attributes in the DOM (`enableDataCbAttributes`). The noisier diagnostics stay off unless you pass them explicitly, e.g. `enableDebugging({ enableMountLogging: true })`. In particular `enableReactivityWarnings` reports every reactivity created outside a component, which by design includes the effects that services obtained with `inject` set up in their constructors.
 
 For finer control, `ChispaDebugConfig` is a mutable object that can be changed at any time:
 
@@ -537,6 +537,7 @@ For finer control, `ChispaDebugConfig` is a mutable object that can be changed a
 | `enableMountLogging`               | `false` | Logs every component mount and unmount to the console, together with the component instance (nodes, key, props), to follow the lifecycle of a tree.                                                                       |
 | `enableMissingTranslationWarnings` | `false` | Warns once per key and language when the catalog of the current language has no (non-empty) value for a key, so the source text is shown instead. Enabled by `enableDebugging()`. See [Translations](#translations-i18n). |
 | `enableDataCbAttributes`           | `false` | Keeps the `data-cb` attribute of the template on the rendered elements. Enabled by `enableDebugging()`. See [Selecting by `data-cb`](#selecting-by-data-cb).                                                              |
+| `enableDuplicateKeyWarnings`       | `false` | Warns, on every change of the list, when the key function of a `componentList` returns the same key for two items: only the first one is shown. Enabled by `enableDebugging()`.                                           |
 
 ### Selecting by `data-cb`
 

@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { component, onUnmount, componentList, signal, appendChild } from '../src';
+import { component, onUnmount, componentList, signal, appendChild, ChispaDebugConfig } from '../src';
 
 describe('Component Creation, Mounting, and Unmounting', () => {
 	beforeEach(() => {
@@ -261,6 +261,138 @@ describe('Component Creation, Mounting, and Unmounting', () => {
 			expect(container.children.length).toBe(1);
 			expect(container.textContent).toBe('Item:x');
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('should keep the item and the index of each list item up to date, refreshing only the ones that changed', async () => {
+		vi.useFakeTimers();
+		try {
+			type Row = { id: number; name: string };
+			const runs: Record<number, number> = {};
+			const RowList = componentList<Row>(
+				(item, index) => {
+					const div = document.createElement('div');
+					appendChild(div, () => {
+						const row = item.get();
+						runs[row.id] = (runs[row.id] ?? 0) + 1;
+						return index.get() + ':' + row.name;
+					});
+					return div;
+				},
+				(item) => item.id
+			);
+
+			const container = document.createElement('div');
+			document.body.appendChild(container);
+			const a = { id: 1, name: 'a' };
+			const b = { id: 2, name: 'b' };
+			const c = { id: 3, name: 'c' };
+			const rows = signal<Row[]>([a, b, c]);
+			RowList(rows).mount(container);
+			const texts = () => Array.from(container.children).map((el) => el.textContent);
+			expect(texts()).toEqual(['0:a', '1:b', '2:c']);
+			expect(runs).toEqual({ 1: 1, 2: 1, 3: 1 });
+
+			// Un item sustituido por otro con la misma key: solo se refresca ese
+			rows.set([a, { id: 2, name: 'B' }, c]);
+			await vi.runOnlyPendingTimersAsync();
+			expect(texts()).toEqual(['0:a', '1:B', '2:c']);
+			expect(runs).toEqual({ 1: 1, 2: 2, 3: 1 });
+
+			// Quitar uno cambia el índice de los items que van detrás, no de los de delante
+			rows.set([a, c]);
+			await vi.runOnlyPendingTimersAsync();
+			expect(texts()).toEqual(['0:a', '1:c']);
+			expect(runs).toEqual({ 1: 1, 2: 2, 3: 2 });
+
+			// Mover uno cambia los dos índices
+			rows.set([c, a]);
+			await vi.runOnlyPendingTimersAsync();
+			expect(texts()).toEqual(['0:c', '1:a']);
+			expect(runs).toEqual({ 1: 2, 2: 2, 3: 3 });
+
+			// Mutado en el sitio: los items son los mismos objetos, así que no se refresca nada
+			rows.get().push({ id: 4, name: 'd' });
+			rows.notify();
+			await vi.runOnlyPendingTimersAsync();
+			expect(texts()).toEqual(['0:c', '1:a', '2:d']);
+			expect(runs).toEqual({ 1: 2, 2: 2, 3: 3, 4: 1 });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('should give a repeated key the first item with it, and its index', async () => {
+		vi.useFakeTimers();
+		try {
+			type Row = { id: number; name: string };
+			const RowList = componentList<Row>(
+				(item, index) => {
+					const div = document.createElement('div');
+					appendChild(div, () => index.get() + ':' + item.get().name);
+					return div;
+				},
+				(item) => item.id
+			);
+
+			const container = document.createElement('div');
+			document.body.appendChild(container);
+			const rows = signal<Row[]>([
+				{ id: 1, name: 'first' },
+				{ id: 2, name: 'other' },
+				{ id: 1, name: 'second' },
+			]);
+			RowList(rows).mount(container);
+			const texts = () => Array.from(container.children).map((el) => el.textContent);
+			expect(texts()).toEqual(['0:first', '1:other']);
+
+			rows.set([
+				{ id: 2, name: 'other' },
+				{ id: 1, name: 'second' },
+				{ id: 1, name: 'first' },
+			]);
+			await vi.runOnlyPendingTimersAsync();
+			expect(texts()).toEqual(['0:other', '1:second']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('should warn of every repeated key, only with enableDuplicateKeyWarnings', async () => {
+		vi.useFakeTimers();
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			type Row = { id: number | string };
+			const RowList = componentList<Row>(
+				(item) => {
+					const div = document.createElement('div');
+					appendChild(div, () => String(item.get().id));
+					return div;
+				},
+				(item) => item.id
+			);
+			const container = document.createElement('div');
+
+			// Desactivado por defecto
+			RowList(signal<Row[]>([{ id: 1 }, { id: 1 }])).mount(container);
+			expect(warnSpy).not.toHaveBeenCalled();
+
+			ChispaDebugConfig.enableDuplicateKeyWarnings = true;
+			const rows = signal<Row[]>([{ id: 1 }, { id: 'a' }, { id: 1 }, { id: 'a' }]);
+			RowList(rows).mount(container);
+			expect(warnSpy).toHaveBeenCalledTimes(2);
+			expect(warnSpy.mock.calls[0][0]).toContain('the key 1 is repeated at index 2');
+			expect(warnSpy.mock.calls[1][0]).toContain("the key 'a' is repeated at index 3");
+
+			// Se vuelve a avisar en cada cambio mientras siga repetida
+			rows.set([{ id: 'a' }, { id: 'a' }]);
+			await vi.runOnlyPendingTimersAsync();
+			expect(warnSpy).toHaveBeenCalledTimes(3);
+			expect(warnSpy.mock.calls[2][0]).toContain("the key 'a' is repeated at index 1");
+		} finally {
+			ChispaDebugConfig.enableDuplicateKeyWarnings = false;
+			warnSpy.mockRestore();
 			vi.useRealTimers();
 		}
 	});

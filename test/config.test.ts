@@ -24,6 +24,7 @@ describe('ChispaDebugConfig', () => {
 			expect(ChispaDebugConfig.enableInertReactivityWarnings).toBe(true);
 			expect(ChispaDebugConfig.enableMissingTranslationWarnings).toBe(true);
 			expect(ChispaDebugConfig.enableDataCbAttributes).toBe(true);
+			expect(ChispaDebugConfig.enableDuplicateKeyWarnings).toBe(true);
 			expect(ChispaDebugConfig.enableReactivityWarnings).toBe(false);
 			expect(ChispaDebugConfig.enableMountLogging).toBe(false);
 		});
