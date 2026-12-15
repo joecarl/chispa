@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format foll
 ### Fixed
 
 - An effect or a computed that threw left the engine as if it were still running: whatever was created afterwards was tracked and owned by it.
+- An effect or a computed that throws during a refresh no longer keeps the rest of the pending ones from running. The error is reported as an uncaught error.
 
 ## [1.3.0] - 2026-12-10
 

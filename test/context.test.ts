@@ -47,4 +47,121 @@ describe('AppContext.scheduleRefresh', () => {
 		warnSpy.mockRestore();
 		ChispaConfig.maxScheduleIterations = original;
 	});
+
+	it('runs a reactivity once per refresh even if it writes a signal it reads', async () => {
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const count = signal(0);
+		let runs = 0;
+		globalContext.addReactivity(() => {
+			runs++;
+			count.set(count.get() + 1);
+		});
+		// The write of the first run, made outside a refresh, does schedule one
+		await vi.runOnlyPendingTimersAsync();
+		expect(runs).toBe(2);
+
+		count.set(10);
+		await vi.runOnlyPendingTimersAsync();
+		expect(runs).toBe(3);
+		expect(count.get()).toBe(11);
+
+		// The same for a value mutated in place
+		const list = signal([3, 1, 2]);
+		let sorts = 0;
+		globalContext.addReactivity(() => {
+			sorts++;
+			list.get().sort();
+			list.notify();
+		});
+		await vi.runOnlyPendingTimersAsync();
+		expect(sorts).toBe(2);
+		expect(warnSpy).not.toHaveBeenCalled();
+		warnSpy.mockRestore();
+	});
+
+	describe('when a reactivity throws during a refresh', () => {
+		const reportSpy = vi.fn();
+
+		beforeEach(() => {
+			reportSpy.mockClear();
+			vi.stubGlobal('reportError', reportSpy);
+		});
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		it('still runs the rest of the batch and reports the error', async () => {
+			const s = signal(0);
+			const seen: number[] = [];
+			globalContext.addReactivity(() => {
+				if (s.get() === 1) throw new Error('boom');
+			});
+			globalContext.addReactivity(() => {
+				seen.push(s.get());
+			});
+
+			s.set(1);
+			await vi.runOnlyPendingTimersAsync();
+			expect(seen).toEqual([0, 1]);
+			expect(reportSpy).toHaveBeenCalledTimes(1);
+			expect(reportSpy.mock.calls[0][0]).toEqual(new Error('boom'));
+		});
+
+		it('does not retry it until one of its signals changes again', async () => {
+			const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const s = signal(0);
+			let runs = 0;
+			globalContext.addReactivity(() => {
+				runs++;
+				if (s.get() === 1) throw new Error('boom');
+			});
+
+			s.set(1);
+			await vi.runOnlyPendingTimersAsync();
+			expect(runs).toBe(2);
+			expect(reportSpy).toHaveBeenCalledTimes(1);
+			expect(warnSpy).not.toHaveBeenCalled();
+
+			// Still subscribed to what it read before throwing
+			s.set(2);
+			await vi.runOnlyPendingTimersAsync();
+			expect(runs).toBe(3);
+			expect(reportSpy).toHaveBeenCalledTimes(1);
+			warnSpy.mockRestore();
+		});
+
+		it('restores the execution context, so what is created afterwards is not tracked by it', async () => {
+			const s = signal(0);
+			globalContext.addReactivity(() => {
+				if (s.get() === 1) throw new Error('boom');
+			});
+
+			s.set(1);
+			await vi.runOnlyPendingTimersAsync();
+			expect(globalContext.getCurrentRenderContext()).toBeNull();
+			expect(globalContext.getCurrentOwner()).toBeNull();
+		});
+
+		it('throws the error from a microtask where there is no reportError', async () => {
+			vi.stubGlobal('reportError', undefined);
+			const microtasks: (() => void)[] = [];
+			vi.stubGlobal('queueMicrotask', (task: () => void) => microtasks.push(task));
+			const s = signal(0);
+			let other = 0;
+			globalContext.addReactivity(() => {
+				if (s.get() === 1) throw new Error('boom');
+			});
+			globalContext.addReactivity(() => {
+				other = s.get();
+			});
+
+			s.set(1);
+			// The refresh itself completes; the error surfaces from the microtask it leaves behind
+			await vi.runOnlyPendingTimersAsync();
+			expect(other).toBe(1);
+			expect(microtasks).toHaveLength(1);
+			expect(() => microtasks[0]()).toThrow('boom');
+		});
+	});
 });

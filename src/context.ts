@@ -109,7 +109,14 @@ class AppContext {
 			while (this.dirtyReactivities.size > 0 && iteration < ChispaConfig.maxScheduleIterations) {
 				iteration++;
 				const dirtyContexts = Array.from(this.dirtyReactivities);
-				dirtyContexts.forEach((ctx) => ctx.process());
+				// One failing reactivity must not keep the rest of the batch from running
+				dirtyContexts.forEach((ctx) => {
+					try {
+						ctx.process();
+					} catch (error) {
+						reportReactivityError(error);
+					}
+				});
 			}
 
 			if (this.dirtyReactivities.size > 0) {
@@ -208,10 +215,15 @@ export class Reactivity implements IDisposable, IDisposableOwner {
 
 	process() {
 		if (!this.dirty) return;
-		this.exec();
-		//console.log('re-render cycle completed');
-		this.dirty = false;
-		globalContext.removeDirtyContext(this);
+		try {
+			this.exec();
+		} finally {
+			// Cleared after running, so what the action wrote to its own signals does not run it
+			// again, and also when it throws: it is not retried in a loop. It stays subscribed
+			// to what it read, so the next change runs it again.
+			this.dirty = false;
+			globalContext.removeDirtyContext(this);
+		}
 	}
 
 	exec() {
@@ -233,6 +245,19 @@ export class Reactivity implements IDisposable, IDisposableOwner {
 		this.signals.clear();
 		this.dirty = false;
 		globalContext.removeDirtyContext(this);
+	}
+}
+
+// Errors thrown during a refresh are reported like any uncaught error. Where there is no
+// `reportError` (Node), it is thrown from a microtask, right after the batch.
+function reportReactivityError(error: unknown) {
+	const report = (globalThis as any).reportError;
+	if (typeof report === 'function') {
+		report.call(globalThis, error);
+	} else {
+		queueMicrotask(() => {
+			throw error;
+		});
 	}
 }
 
