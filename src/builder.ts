@@ -286,6 +286,9 @@ export function appendChild(node: Element | DocumentFragment, child: ChispaConte
 
 function processSignalChild(node: Element | DocumentFragment, child: Signal<ChispaContent>) {
 	markStart(node);
+	// Marca dónde va el contenido y, si el valor es un texto o un número, lo muestra él mismo:
+	// de un texto a otro solo cambia su contenido, sin desmontar ni montar nada. Ese texto se va
+	// con `node`, no con quien posee la reactividad: si `node` le sobrevive, conserva el último valor.
 	const anchor = document.createTextNode('');
 	node.appendChild(anchor);
 
@@ -294,7 +297,9 @@ function processSignalChild(node: Element | DocumentFragment, child: Signal<Chis
 	globalContext.addReactivity(() => {
 		//console.log('Signal child changed', child);
 		const ch = child.get();
-		if (ch === null) {
+		const isText = typeof ch === 'string' || typeof ch === 'number';
+		anchor.data = isText ? ch.toString() : '';
+		if (isText || ch === null) {
 			return;
 		}
 

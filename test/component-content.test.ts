@@ -121,6 +121,37 @@ describe('What a component returns', () => {
 		expect(container.childNodes).toHaveLength(2);
 	});
 
+	it('updates the text of a reactive child in place, and removes it when the value is no longer a text', async () => {
+		const value = signal<string | number | Node | null>('one');
+		const div = el('div');
+		appendChild(div, value);
+		const node = div.firstChild;
+		expect(div.textContent).toBe('one');
+
+		// De un texto a otro, o a un número, se reutiliza el mismo nodo
+		value.set('two');
+		await flush();
+		expect(div.firstChild).toBe(node);
+		expect(div.textContent).toBe('two');
+		value.set(3);
+		await flush();
+		expect(div.firstChild).toBe(node);
+		expect(div.textContent).toBe('3');
+
+		// A nada, a otro contenido y de vuelta a un texto
+		value.set(null);
+		await flush();
+		expect(div.textContent).toBe('');
+		expect(div.childNodes).toHaveLength(1);
+		value.set(el('p', 'node'));
+		await flush();
+		expect(div.innerHTML).toBe('<p>node</p>');
+		value.set('back');
+		await flush();
+		expect(div.innerHTML).toBe('back');
+		expect(div.childNodes).toHaveLength(1);
+	});
+
 	it('mounts the components and lists it returns, and unmounts them with it', async () => {
 		const childUnmountSpy = vi.fn();
 		const itemUnmountSpy = vi.fn();
@@ -219,7 +250,7 @@ describe('What a component returns', () => {
 
 		const div = el('div');
 		appendChild(div, text);
-		expect(div.childNodes).toHaveLength(2); // the text and the anchor
+		expect(div.childNodes).toHaveLength(1); // the anchor, which shows the text itself
 
 		const ul = el('ul');
 		const list = ItemList(items);
