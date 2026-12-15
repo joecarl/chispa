@@ -125,8 +125,11 @@ class AppContext {
 	addReactivity(executor: () => void) {
 		const ctx = new Reactivity(executor);
 		globalContext.pushExecutionStack('addReactivity');
-		ctx.exec();
-		globalContext.popExecutionStack();
+		try {
+			ctx.exec();
+		} finally {
+			globalContext.popExecutionStack();
+		}
 		warnIfInertReactivity(ctx, 'effect', executor);
 		return ctx;
 	}
@@ -216,8 +219,12 @@ export class Reactivity implements IDisposable, IDisposableOwner {
 		this.signals.forEach((s) => s.removeContext(this));
 		this.signals.clear();
 		globalContext.setCurrentReactivityContext(this);
-		this.action();
-		globalContext.restorePreviousReactivityContext();
+		try {
+			this.action();
+		} finally {
+			// Always restore the stacks: a stale entry would own and track everything created later
+			globalContext.restorePreviousReactivityContext();
+		}
 	}
 
 	dispose() {

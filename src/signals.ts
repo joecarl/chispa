@@ -91,9 +91,12 @@ class ComputedSignal<T> extends Signal<T> {
 	constructor(computeFn: () => T) {
 		super();
 		globalContext.pushExecutionStack('computed');
-		this.value = computeFn();
+		try {
+			this.value = computeFn();
+		} finally {
+			globalContext.popExecutionStack();
+		}
 		this.initialValue = this.value;
-		globalContext.popExecutionStack();
 		this.computeFn = computeFn;
 	}
 
@@ -138,8 +141,15 @@ export function computed<T>(fn: () => T) {
 		sig.recompute();
 	});
 	globalContext.setCurrentReactivityContext(ctx);
-	sig = new ComputedSignal(fn);
-	globalContext.restorePreviousReactivityContext();
+	try {
+		sig = new ComputedSignal(fn);
+	} catch (error) {
+		// There is no signal to recompute: do not stay subscribed to what was read
+		ctx.dispose();
+		throw error;
+	} finally {
+		globalContext.restorePreviousReactivityContext();
+	}
 	warnIfInertReactivity(ctx, 'computed', fn);
 
 	return sig as Signal<T>;

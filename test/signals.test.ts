@@ -249,6 +249,68 @@ describe('Signals', () => {
 			expect(s.get()).toBe(1);
 		});
 
+		it('should restore the execution context when an effect throws on its first run', async () => {
+			const s = signal(1);
+			expect(() =>
+				effect(() => {
+					s.get();
+					throw new Error('boom');
+				})
+			).toThrow('boom');
+
+			// Nothing created afterwards is tracked or owned by the failed effect
+			expect(globalContext.getCurrentRenderContext()).toBeNull();
+			expect(globalContext.getCurrentOwner()).toBeNull();
+
+			const other = signal(1);
+			const double = computed(() => other.get() * 2);
+			other.set(2);
+			await vi.runAllTimersAsync();
+			expect(double.get()).toBe(4);
+		});
+
+		it('should restore the execution context when a computed throws on its first evaluation', () => {
+			const s = signal(1);
+			expect(() =>
+				computed(() => {
+					s.get();
+					throw new Error('boom');
+				})
+			).toThrow('boom');
+
+			expect(globalContext.getCurrentRenderContext()).toBeNull();
+			expect(globalContext.getCurrentOwner()).toBeNull();
+			// A stale 'computed' frame on top of a component creation would allow this read
+			globalContext.pushExecutionStack('createComponent');
+			globalContext.pushExecutionStack('computed');
+			globalContext.popExecutionStack();
+			expect(() => s.get()).toThrow('Cannot read a signal value during component creation');
+			globalContext.popExecutionStack();
+		});
+
+		it('should not keep a computed that threw on its first evaluation subscribed', async () => {
+			const reportSpy = vi.fn();
+			vi.stubGlobal('reportError', reportSpy);
+			try {
+				const s = signal(0);
+				let evaluations = 0;
+				expect(() =>
+					computed(() => {
+						evaluations++;
+						if (s.get() === 0) throw new Error('boom');
+						return 1;
+					})
+				).toThrow('boom');
+
+				s.set(1);
+				await vi.runAllTimersAsync();
+				expect(evaluations).toBe(1);
+				expect(reportSpy).not.toHaveBeenCalled();
+			} finally {
+				vi.unstubAllGlobals();
+			}
+		});
+
 		it('should not trigger dependencies if computed value remains the same', async () => {
 			const a = signal(1);
 			const isPositive = computed(() => a.get() > 0);

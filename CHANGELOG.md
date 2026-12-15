@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - Unreleased
+
+### Fixed
+
+- An effect or a computed that threw left the engine as if it were still running: whatever was created afterwards was tracked and owned by it.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added
