@@ -154,7 +154,7 @@ export function computed<T>(fn: () => T) {
 	let sig: ComputedSignal<T>;
 	const ctx = new Reactivity(() => {
 		sig.recompute();
-	});
+	}, true);
 	globalContext.setCurrentReactivityContext(ctx);
 	try {
 		sig = new ComputedSignal(fn);

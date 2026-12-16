@@ -109,8 +109,12 @@ class AppContext {
 			while (this.dirtyReactivities.size > 0 && iteration < ChispaConfig.maxScheduleIterations) {
 				iteration++;
 				const dirtyContexts = Array.from(this.dirtyReactivities);
+				// Mientras queden computeds pendientes, la pasada es solo para ellos: así un effect
+				// nunca lee un computed sin actualizar, ni se ejecuta otra vez cuando se actualiza
+				const onlyComputeds = dirtyContexts.some((ctx) => ctx.isComputed);
 				// One failing reactivity must not keep the rest of the batch from running
 				dirtyContexts.forEach((ctx) => {
+					if (onlyComputeds && !ctx.isComputed) return;
 					try {
 						ctx.process();
 					} catch (error) {
@@ -174,7 +178,10 @@ export class Reactivity implements IDisposable, IDisposableOwner {
 	// needed, so the previous ones must be disposed to avoid leaking subscriptions.
 	private ownedDisposables: IDisposable[] = [];
 
-	constructor(private readonly action: () => void) {
+	constructor(
+		private readonly action: () => void,
+		readonly isComputed = false
+	) {
 		const owner = globalContext.getCurrentOwner();
 		if (owner) {
 			owner.addDisposable(this);

@@ -14,6 +14,7 @@ All notable changes to this project are documented in this file. The format foll
 - An effect or a computed that threw left the engine as if it were still running: whatever was created afterwards was tracked and owned by it.
 - An effect or a computed that throws during a refresh no longer keeps the rest of the pending ones from running. The error is reported as an uncaught error.
 - A list item of several nodes whose key was repeated had its nodes out of order.
+- An effect or a binding could run with a computed that was not updated yet, and then run again once it was. A refresh now updates the pending computeds before running any effect.
 
 ### Changed
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { globalContext } from '../src/context';
-import { signal } from '../src/signals';
+import { signal, computed, effect } from '../src/signals';
 import { ChispaConfig } from '../src/config';
 
 describe('AppContext.scheduleRefresh', () => {
@@ -112,6 +112,49 @@ describe('AppContext.scheduleRefresh', () => {
 		expect(sorts).toBe(2);
 		expect(warnSpy).not.toHaveBeenCalled();
 		warnSpy.mockRestore();
+	});
+
+	describe('computeds before effects', () => {
+		it('runs an effect once, with its computeds up to date, whatever the order they subscribed in', async () => {
+			const s = signal(1);
+			const t = signal(0);
+			const double = computed(() => (t.get(), s.get() * 2));
+			const seen: number[][] = [];
+			effect(() => {
+				seen.push([s.get(), double.get()]);
+			});
+
+			// Al recalcularse, `double` pasa a estar suscrito a `s` después que el effect
+			t.set(1);
+			await vi.runOnlyPendingTimersAsync();
+			s.set(2);
+			await vi.runOnlyPendingTimersAsync();
+
+			expect(seen).toEqual([
+				[1, 2],
+				[2, 4],
+			]);
+		});
+
+		it('waits for a chain of computeds before running the effect', async () => {
+			const s = signal(1);
+			const seen: number[][] = [];
+			// El effect se suscribe a `s` antes de que existan los computeds
+			let plusOne = computed(() => 0);
+			let timesTen = computed(() => 0);
+			effect(() => {
+				seen.push([s.get(), timesTen.get()]);
+			});
+			plusOne = computed(() => s.get() + 1);
+			timesTen = computed(() => plusOne.get() * 10);
+			s.set(2);
+			await vi.runOnlyPendingTimersAsync();
+			seen.length = 0;
+
+			s.set(3);
+			await vi.runOnlyPendingTimersAsync();
+			expect(seen).toEqual([[3, 40]]);
+		});
 	});
 
 	describe('when a reactivity throws during a refresh', () => {

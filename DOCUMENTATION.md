@@ -348,7 +348,7 @@ Writing to a signal (`set`/`update`) **does not update the DOM synchronously**. 
 
 1. The writable signal stores the new value immediately (`signal.get()` already returns it).
 2. The `computed` signals, `effect`s and bindings that depend on it are marked as pending.
-3. **A single refresh** is scheduled for the next turn of the task queue (`setTimeout(0)`). In that refresh every pending item is re-evaluated in cascade, including those that get marked during the refresh itself.
+3. **A single refresh** is scheduled for the next turn of the task queue (`setTimeout(0)`). In that refresh every pending item is re-evaluated in cascade, including those that get marked during the refresh itself. The pending `computed` signals go first, so an effect or a binding always reads them up to date.
 
 This way, several writes in the same tick (for example, inside an `onclick`) are applied to the DOM only once, and effects do not run with intermediate states. Note that until that refresh, `computed` signals also return their previous value.
 
