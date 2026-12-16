@@ -17,9 +17,9 @@ const MyList = componentList<IDemoItem, { citySuffix: Signal<string> }>(
 
 		const row = tpl.listRow({
 			nodes: {
-				id: { inner: item.computed.id },
-				name: { inner: item.computed.nombre },
-				age: { inner: item.computed.edad },
+				id: { inner: () => item.get().id },
+				name: { inner: () => item.get().nombre },
+				age: { inner: () => item.get().edad },
 				city: { inner: () => item.get().ciudad + props.citySuffix.get() },
 				editBtn: {
 					onclick: () => {

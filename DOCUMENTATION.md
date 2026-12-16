@@ -211,7 +211,7 @@ const MyList = componentList<ItemType>(
 	(itemSignal, indexSignal, listSignal) => {
 		return tpl.listItem({
 			nodes: {
-				itemName: { inner: itemSignal.computed.name },
+				itemName: { inner: () => itemSignal.get().name },
 			},
 		});
 	},
@@ -240,11 +240,11 @@ const Orders = componentList<Order>(
 		const open = signal(false);
 		const row = tpl.orderRow({
 			nodes: {
-				customer: { inner: order.computed.customer },
+				customer: { inner: () => order.get().customer },
 				toggleBtn: { onclick: () => open.update((v) => !v) },
 			},
 		});
-		const details = () => (open.get() ? tpl.detailsRow({ nodes: { notes: { inner: order.computed.notes } } }) : null);
+		const details = () => (open.get() ? tpl.detailsRow({ nodes: { notes: { inner: () => order.get().notes } } }) : null);
 
 		return [row, details];
 	},

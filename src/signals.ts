@@ -1,7 +1,5 @@
 import { globalContext, Reactivity, warnIfInertReactivity } from './context';
 
-type WithSignals<T> = { [K in keyof T]: Signal<T[K]> };
-
 abstract class Signal<T> {
 	protected abstract value: T;
 
@@ -31,15 +29,6 @@ abstract class Signal<T> {
 	peek() {
 		return this.value;
 	}
-
-	public readonly computed = new Proxy(
-		{},
-		{
-			get: (_, prop) => {
-				return computed(() => this.get()[prop as keyof T]);
-			},
-		}
-	) as WithSignals<T>;
 
 	removeContext(ctx: Reactivity) {
 		this.contexts.delete(ctx);

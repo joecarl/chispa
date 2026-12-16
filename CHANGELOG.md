@@ -9,6 +9,10 @@ All notable changes to this project are documented in this file. The format foll
 - `peek()` on signals: returns the current value without subscribing to the signal.
 - `ChispaDebugConfig.enableDuplicateKeyWarnings`, enabled by `enableDebugging()`: warns when the key function of a list returns the same key for two items, of which only the first is shown.
 
+### Removed
+
+- **Breaking:** `signal.computed.x`, the experimental shortcut for a computed of one property. Write `() => signal.get().x` in a binding, or `computed(() => signal.get().x)`.
+
 ### Fixed
 
 - An effect or a computed that threw left the engine as if it were still running: whatever was created afterwards was tracked and owned by it.

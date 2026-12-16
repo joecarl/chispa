@@ -223,36 +223,6 @@ describe('Signals', () => {
 		});
 	});
 
-	describe('signal.computed proxy', () => {
-		it('should create a computed signal for a property', async () => {
-			const user = signal({ name: 'Alice', age: 30 });
-			const name = user.computed.name;
-
-			expect(isSignal(name)).toBe(true);
-			expect(name.get()).toBe('Alice');
-
-			user.set({ name: 'Bob', age: 25 });
-			await vi.runAllTimersAsync();
-			expect(name.get()).toBe('Bob');
-		});
-
-		it('should update when the specific property changes', async () => {
-			const user = signal({ name: 'Alice', age: 30 });
-			const name = user.computed.name;
-
-			let nameValue = '';
-			effect(() => {
-				nameValue = name.get();
-			});
-
-			expect(nameValue).toBe('Alice');
-
-			user.update((u) => ({ ...u, name: 'Bob' }));
-			await vi.runAllTimersAsync();
-			expect(nameValue).toBe('Bob');
-		});
-	});
-
 	describe('Signal disposal', () => {
 		it('should stop updating effects after disposal', async () => {
 			const s = signal(1);
